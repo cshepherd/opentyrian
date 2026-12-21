@@ -9,9 +9,18 @@
  * at the game loop's frame marker, the table goes to the card, last drawn
  * first (the card's lower numbers are in front), and is committed.
  *
- * The playfield, surface x 24-287 and y 0-183, is shown 1:1 in the middle of
- * the 640x360 picture.  Not yet here: the background layers, superpixels,
- * fonts and the HUD, and a clip to the playfield.
+ * The game's 320x200 screen is shown 1:1 in the middle of the 640x360
+ * picture.  The playfield, surface x 24-287 and y 0-183, is the card's window
+ * at the screen's top left.  The backgrounds are its three cell layers: a
+ * level's tiles and whole maps are sent when it is loaded, and a tick sends
+ * only where the window starts.  A sprite goes behind the layers drawn after
+ * it: which are to come is taken from the last tick, and put right when one
+ * comes unexpected.  Text, particles and stars are sprites.  The HUD is drawn
+ * by sprite.c in VGAScreenSeg, and what changed of it is copied to the card's
+ * bitmap at the end of the tick.  A screen filter is a palette.
+ *
+ * Not here: the smoothies' lava, water and blur, the flipped screen and the
+ * headlight.
  *
  * What it sends is counted a tick at a time (fgx_card_tick) for
  * /root/tyr_card.txt: register-file bytes (descriptors, palette), tile
@@ -22,6 +31,9 @@
 #include "sprite.h"
 #include "palette.h"
 #include "video.h"
+#include "backgrnd.h"
+#include "fonthand.h"
+#include "varz.h"
 #include "fgx_card.h"
 
 #include <stdio.h>
@@ -31,10 +43,29 @@
 long fgx_lclock(void);
 extern unsigned long fgx_card_lines;   /* fgx_trace.c */
 
-#define FIELD_X 164              /* (640 - 264) / 2, less the surface's 24 */
-#define FIELD_Y 88               /* (360 - 184) / 2 */
+/* sprite.c's own, under the names it gives them for this build */
+void fgx_sw_blit_sprite(SDL_Surface *, int, int, unsigned, unsigned);
+void fgx_sw_blit_sprite_blend(SDL_Surface *, int, int, unsigned, unsigned);
+void fgx_sw_blit_sprite_hv_unsafe(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
+void fgx_sw_blit_sprite_hv(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
+void fgx_sw_blit_sprite_hv_blend(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
+void fgx_sw_blit_sprite_dark(SDL_Surface *, int, int, unsigned, unsigned, bool);
+void fgx_sw_blit_sprite2(SDL_Surface *, int, int, Sprite2_array, unsigned);
+void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
+
+#define SCREEN_X 160             /* (640 - 320) / 2 */
+#define SCREEN_Y 80              /* (360 - 200) / 2 */
+#define FIELD_X 136              /* SCREEN_X, less the surface's 24 */
+#define FIELD_Y SCREEN_Y         /* both are in the assembly as numbers */
 #define MAXDESC 256
-#define TILES 2048
+#define STAR_TILES 0x6F0         /* by brightness */
+#define DOT_TILES  0x700         /* particles, by hue and brightness */
+#define TILES STAR_TILES         /* the rest, given out as they are needed */
+#define TILES2 4096              /* and 2048 on, first for the 12x14 patterns */
+/* A kept tile number: bits 10:0, and bit 11 in bit 15, where the table's
+ * tile word has its show bit; it goes in the size word's bit 4. */
+#define KEEP(t) (((t) & 0x7FF) | (((t) & 0x800) << 4))
+#define BLACK 0xE0               /* 0 is see-through on the card; this is black too */
 
 /* The card's registers (a2fpga/boards/a2n20v2-GS/docs/GS_EXTENSIONS.md), as
  * src/userland/card/card.c does them, but from buffers off the data bank,
@@ -44,7 +75,13 @@ extern unsigned long fgx_card_lines;   /* fgx_trace.c */
 #define CR_SCROLLS 0x0140
 #define CR_SPRITES 0x0149
 #define CR_TABLE   0x3000
+#define CR_PLACES  0x0150
+#define CR_CELLS   0x0164
+#define CT_PAGE    0
 #define CT_TILES   1
+#define CT_MAPS    4
+#define CT_CELLS   5
+#define CT_TILES2  6
 
 extern char *__asm_p0;
 extern int __asm_w0, __asm_w1;
@@ -135,6 +172,9 @@ unsigned fgxc_slots;
 unsigned fgxc_n;                   /* entries this tick */
 char *fgxc_p;                      /* the last entry written (they go down) */
 int fc_x, fc_y, fc_t, fc_m;
+/* More pointers for assembly.  All of a routine's are loaded in one __asm:
+ * the C between two uses _fcc_fpr0 for itself. */
+char *fc_pa, *fc_pb;
 #define on fgx_card_on
 #define ndesc fgxc_n
 #define tblp fgxc_p
@@ -149,6 +189,7 @@ static Uint8 *card_buf;           /* 4 KB, and the table: off the data bank */
 static Uint8 *tbl;
 static unsigned shown;
 static unsigned next_tile = 1;    /* 0 is the card's empty tile */
+static unsigned next_tile2 = 2049; /* 2048 is empty too */
 static bool pal_dirty;
 
 /* The patterns already on the card: per sheet (by its data), a tile number
@@ -156,11 +197,57 @@ static bool pal_dirty;
 #define NSHEET 16
 static struct sheet { const Uint8 *data; Uint16 *tile; unsigned count; } *sheet;
 static int last_entry;             /* fgxc_data's entry */
-static Uint16 *shape_tile[SPRITE_TABLES_MAX];
+Uint16 fgxc_sheet_lo[NSHEET];    /* the low words of sheet[].data */
+#define NKEY 512                   /* glyph tiles, by what was drawn */
+#define NRECT 8
+#define NTEXT 4
+#define TEXT_LEN 24
+#define TEXT_DESC 48
+struct text { int x, y; unsigned how, n; char s[TEXT_LEN]; Uint8 desc[TEXT_DESC * 8]; };
+/* What need not be in the data bank, which is full. */
+static struct state
+{
+	const Uint8 *pending[NSHEET];     /* loaded but not yet looked at */
+	Uint16 *shapes[SPRITE_TABLES_MAX];
+	Uint16 key1[NKEY], key2[NKEY], key_tile[NKEY];
+	Uint16 star_row[512];            /* by position / 256: 320 * y, y */
+	unsigned off[3];                 /* each layer's map row, as an offset */
+	int row[3];                      /*   and as a number */
+	Uint8 places[13];                /* $0158-$0164 */
+	Uint8 layers, layers_sent;
+	Uint8 seen, expect;              /* layers drawn this tick, last tick */
+	bool playing, hud_all, fresh, pal_new, in_gauge;
+	Uint16 pal[256];                 /* 0RGB */
+	Uint8 value[16];
+	struct text text[NTEXT], *rec;   /* the last strings drawn; the one being */
+	unsigned rec_n, text_next;
+	int hue, brightness;             /* the screen filter; -99 none */
+	unsigned nrect;
+	struct { int x, y, w, h; } rect[NRECT];
+	unsigned dropped, order, column, full, forgot;   /* the error log */
+	Uint8 *sent;                     /* 320x200: the HUD on the card */
+} *st;
+#define pend st->pending
+#define shape_tile st->shapes
+int fgxc_show = 0x8000;            /* the tile word's show and depth bits */
+#define SHOW     0x8000
+#define BEHIND_B 0x1800
+#define BEHIND_A 0x1000
+#define BEHIND_C 0x0800
 
 /* Per tick, for the log. */
 unsigned long fgx_card_regbytes, fgx_card_tilebytes;
 unsigned fgx_card_ndesc, fgx_card_uploads;
+
+static void forget_text(void)
+{
+	unsigned i;
+	struct text *t = st->text;
+
+	for (i = 0; i < NTEXT; i++, t++)
+		t->n = 0;
+	st->rec = NULL;
+}
 
 static void forget_all(void)
 {
@@ -172,7 +259,11 @@ static void forget_all(void)
 	for (i = 0; i < SPRITE_TABLES_MAX; i++)
 		if (shape_tile[i])
 			memset(shape_tile[i], 0, SPRITES_PER_TABLE_MAX * sizeof(Uint16));
+	memset(st->key1, 0, sizeof(st->key1));
+	forget_text();
 	next_tile = 1;
+	next_tile2 = 2049;
+	st->forgot++;
 }
 
 /* n consecutive tiles, or 0 when the card is full (then everything is
@@ -181,6 +272,8 @@ static unsigned alloc_tiles(unsigned n)
 {
 	unsigned t;
 
+	if (n == 1 && next_tile2 < TILES2)
+		return next_tile2++;
 	if (next_tile + n > TILES)
 	{
 		forget_all();
@@ -192,15 +285,14 @@ static unsigned alloc_tiles(unsigned n)
 }
 
 static bool in_prefetch;
-static unsigned up_kind[4];        /* in-tick: 2x2 patterns, plain, shapes, shape tiles */
 unsigned fgx_card_pftiles;         /* tiles uploaded ahead of need this tick */
 
 static void upload(unsigned tile, unsigned n)
 {
 	long t0 = fgx_lclock();
 
-	io_reg(CR_TARGET, CT_TILES);
-	io_stream((long)tile << 8, card_buf, n << 8);
+	io_reg(CR_TARGET, tile & 0x800 ? CT_TILES2 : CT_TILES);
+	io_stream((long)(tile & 0x7FF) << 8, card_buf, n << 8);
 	if (in_prefetch)
 	{
 		fgx_card_pftiles += n;
@@ -212,11 +304,7 @@ static void upload(unsigned tile, unsigned n)
 	fgx_card_lines += fgx_lclock() - t0;
 }
 
-/* Sheets loaded but not yet looked at: their data is read after the hook. */
-static const Uint8 *pend[NSHEET];
-#ifdef FGXC_VERIFY
-static unsigned fgxc_checked, fgxc_bad;
-#endif
+/* A sheet's data is read after its hook: pend[] holds it till then. */
 static int hint_e = -1;             /* after a miss: what to fetch first */
 static unsigned hint_i, hint_n;
 static unsigned pf_sheet, pf_index = 1;   /* the next pattern to prefetch */
@@ -235,6 +323,7 @@ void fgx_card_sheet_loaded(const Uint8 *data)
 			free(sheet[i].tile);
 			sheet[i].tile = NULL;
 			sheet[i].data = NULL;
+			fgxc_sheet_lo[i] = 0;
 		}
 		if (pend[i] == data)
 			pend[i] = NULL;
@@ -262,6 +351,10 @@ void fgx_card_sheet_freed(const Uint8 *data)
 
 void fgx_card_shapes_loaded(unsigned table)
 {
+	if (st == NULL)
+		return;
+	memset(st->key1, 0, sizeof(st->key1));
+	forget_text();
 	if (table < SPRITE_TABLES_MAX && shape_tile[table])
 		memset(shape_tile[table], 0, SPRITES_PER_TABLE_MAX * sizeof(Uint16));
 }
@@ -273,6 +366,20 @@ static int sheet_entry(Sprite2_array s)
 
 	if (s.data == last_data)
 		return last_entry;
+	__asm_w0 = (int)(unsigned long)s.data;
+	__asm("LDX #30", "LDA __asm_w0",
+	    "@se_l", "CMP fgxc_sheet_lo,X", "BEQ @se_f", "DEX", "DEX", "BPL @se_l",
+	    "@se_f", "STX __asm_w0");
+	if (__asm_w0 >= 0)
+	{
+		i = (unsigned)__asm_w0 >> 1;
+		if (sheet[i].data == s.data)
+		{
+			last_data = s.data;
+			last_entry = i;
+			return i;
+		}
+	}
 	for (i = 0; i < NSHEET; i++)
 	{
 		if (sheet[i].data == s.data)
@@ -291,6 +398,7 @@ static int sheet_entry(Sprite2_array s)
 	if (sheet[free_i].tile == NULL)
 		return -1;
 	sheet[free_i].data = s.data;
+	fgxc_sheet_lo[free_i] = (Uint16)(unsigned long)s.data;
 	last_data = s.data;
 	last_entry = free_i;
 	return free_i;
@@ -368,15 +476,19 @@ static void to_tiles(unsigned w, unsigned h)
 /* The next entry down (tblp, the last one written), as four words: x, y,
  * tile | show, size | mode << 8.  tbl lies in one bank (fgx_card_init). */
 
+/* tile: as KEEP has it */
 static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mode)
 {
 	if (ndesc >= MAXDESC)
+	{
+		st->full++;
 		return;
+	}
 	ndesc++;
 	fc_x = x;
 	fc_y = y;
-	fc_t = (tile & 0x7FF) | 0x8000;
-	fc_m = ((w - 1) | ((h - 1) << 2)) | (mode << 8);
+	fc_t = (tile & 0x7FF) | fgxc_show;
+	fc_m = ((w - 1) | ((h - 1) << 2)) | (tile & 0x8000 ? 0x10 : 0) | (mode << 8);
 	FGX_CARD_PUT();
 }
 
@@ -386,10 +498,19 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 	Sprite2_array s;
 	unsigned slot, t;
 
-	if (!on || surface != game_screen || index == 0)
+	if (!on || index == 0)
 		return;
 	s.data = (Uint8 *)data;
 	s.size = 0;
+	if (surface == VGAScreenSeg)
+	{
+		if (twobytwo)
+			fgx_sw_blit_sprite2x2(surface, x, y, s, index);
+		else
+			fgx_sw_blit_sprite2(surface, x, y, s, index);
+		fgx_card_dirty(surface, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14);
+		return;
+	}
 	if (data != last_data)
 	{
 		int e = sheet_entry(s);
@@ -417,25 +538,25 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 			decode2(s, index + 20, 32, 12, 14);
 			to_tiles(2, 2);
 			upload(t, 4);
-			if (!in_prefetch) up_kind[0]++;
 		}
 		else
 		{
 			memset(card_buf, 0, 256);
 			decode1(data, index);
 			upload(t, 1);
-			if (!in_prefetch) up_kind[1]++;
 			hint_e = last_entry;          /* animations go on: their next */
 			hint_i = index + 1;
 			hint_n = 16;
 		}
+		t = KEEP(t);
 		cur_tiles[slot] = t;
 	}
 	add(x, y, t, twobytwo ? 2 : 1, twobytwo ? 2 : 1, mode);
 }
 
 /* Between ticks: the patterns of the sheets loaded, uploaded before they are
- * drawn, for as long as the tick's time allows.  The time from the end of
+ * drawn: all of them at the end of a level's first tick, and later for as
+ * long as the tick's time allows.  The time from the end of
  * the last prefetch (about where the last tick began) is the tick's so far;
  * an upload is started only if one more (~2.7 ms) still ends within
  * PF_BUDGET.  FGX's SDL_Delay waits on a virtual clock, so the game's own
@@ -463,7 +584,7 @@ static void prefetch(void)
 		}
 	last_data = NULL;          /* sheet_entry moved it; the fast path rereads */
 	in_prefetch = true;
-	while (tick_t0 != 0 && now - tick_t0 < PF_BUDGET - PF_ONE && next_tile + PF_RESERVE < TILES)
+	while ((st->fresh || (tick_t0 != 0 && now - tick_t0 < PF_BUDGET - PF_ONE)) && next_tile + PF_RESERVE < TILES)
 	{
 		struct sheet *sh;
 		unsigned t;
@@ -480,7 +601,7 @@ static void prefetch(void)
 				memset(card_buf, 0, 256);
 				decode1(sh->data, hint_i);
 				upload(t, 1);
-				sh->tile[hint_i * 2] = t;
+				sh->tile[hint_i * 2] = KEEP(t);
 				now = fgx_lclock();
 			}
 			hint_i++;
@@ -496,6 +617,8 @@ static void prefetch(void)
 			pf_index = 1;
 			continue;
 		}
+		if (sh->data[((const Uint16 *)sh->data)[pf_index - 1]] == 0x0F)
+			sh->tile[pf_index * 2] = KEEP(2048);      /* nothing in it */
 		if (sh->tile[pf_index * 2] == 0)
 		{
 			s.data = (Uint8 *)sh->data;
@@ -505,115 +628,754 @@ static void prefetch(void)
 				break;
 			memset(card_buf, 0, 256);
 			decode1(sh->data, pf_index);
-#ifdef FGXC_VERIFY
-			memcpy(card_buf + 1024, card_buf, 256);
-			memset(card_buf, 0, 256);
-			s.data = (Uint8 *)sh->data;
-			decode2(s, pf_index, 16, 0, 0);
-			fgxc_checked++;
-			if (memcmp(card_buf, card_buf + 1024, 256) != 0 && fgxc_bad++ < 5)
-				fprintf(stderr, "d1 bad %u %u\n", pf_sheet, pf_index);
-#endif
 			upload(t, 1);
-			sh->tile[pf_index * 2] = t;
+			sh->tile[pf_index * 2] = KEEP(t);
 			now = fgx_lclock();
 		}
 		pf_index++;
 	}
 	in_prefetch = false;
+	st->fresh = false;
 	fgx_card_pflines += now - start;
 	tick_t0 = now;
 }
 
-/* A shape (sprite_table) up to 64x64. */
-void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned index, unsigned mode)
+/* What a shape's pixels become: as they are, hv (hue and value + v, the
+ * value kept to 4 bits or, clamped, to 0-15), darkening, or black. */
+#define OP_PLAIN  0
+#define OP_HV     1
+#define OP_CLAMP  2
+#define OP_DARK   3
+#define OP_BLACK  4
+#define OP_SHADED 5                /* hv with a black edge all round */
+#define OP_RECT   6
+
+static Uint8 op_pixel(unsigned op, unsigned hue, int value, unsigned c)
+{
+	unsigned v;
+
+	switch (op)
+	{
+	case OP_HV:
+		c = (hue << 4) | (((c & 0x0F) + value) & 0xFF);
+		break;
+	case OP_CLAMP:
+		v = ((c & 0x0F) + value) & 0xFF;
+		if (v > 0x0F)
+			v = v >= 0x1F ? 0 : 0x0F;
+		c = (hue << 4) | v;
+		break;
+	case OP_DARK:
+		return 1;
+	case OP_BLACK:
+		return BLACK;
+	}
+	return c == 0 ? BLACK : (Uint8)c;
+}
+
+/* The shape into card_buf, rows `pitch' long, at (ox, oy). */
+static void decode_shape(const Sprite *sp, unsigned pitch, unsigned ox, unsigned oy, unsigned op, unsigned hue, int value)
+{
+	const Uint8 *data = sp->data, *end = sp->data + sp->size;
+	unsigned px = 0, py = 0;
+
+	for (; data < end; ++data)
+	{
+		switch (*data)
+		{
+		case 255: data++; px += *data; break;
+		case 254: px = sp->width; break;
+		case 253: px++; break;
+		default:
+			if (px < 64 && py < 64)
+				card_buf[(py + oy) * pitch + px + ox] = op_pixel(op, hue, value, *data);
+			px++;
+			break;
+		}
+		if (px >= sp->width)
+		{
+			px = 0;
+			py++;
+		}
+	}
+}
+
+/* A shape (sprite_table) up to 64x64, its pixels changed by `op', shown in
+ * `mode'.  Plain ones are kept by table and index; the others by what they
+ * were made of too. */
+static void shape(int x, int y, unsigned table, unsigned index, unsigned op, unsigned hue, int value, unsigned mode)
 {
 	const Sprite *sp;
-	unsigned w, h, t;
+	unsigned w, h, t = 0, k = 0, k1 = 0, k2 = 0, edge = op == OP_SHADED;
+	Uint16 *kept = NULL;           /* the table's plain ones */
 
-	if (!on || surface != game_screen || table >= SPRITE_TABLES_MAX ||
-	    index >= sprite_table[table].count || !sprite_exists(table, index))
+	if (table >= SPRITE_TABLES_MAX || index >= sprite_table[table].count || !sprite_exists(table, index))
 		return;
 	sp = sprite(table, index);
-	w = (sp->width + 15) / 16;
-	h = (sp->height + 15) / 16;
-	if (w == 0 || h == 0 || w > 4 || h > 4)
+	w = (sp->width + 2 * edge + 15) / 16;
+	h = (sp->height + 2 * edge + 15) / 16;
+	if (w == 0 || h == 0)
 		return;
-	if (shape_tile[table] == NULL)
+	if (w > 4 || h > 4)
 	{
-		shape_tile[table] = calloc(SPRITES_PER_TABLE_MAX, sizeof(Uint16));
-		if (shape_tile[table] == NULL)
-			return;
+		st->dropped++;
+		return;
 	}
-	t = shape_tile[table][index];
+	if (op == OP_PLAIN)
+	{
+		if (shape_tile[table] == NULL &&
+		    (shape_tile[table] = calloc(SPRITES_PER_TABLE_MAX, sizeof(Uint16))) == NULL)
+			return;
+		kept = shape_tile[table];
+		t = kept[index];
+	}
+	else
+	{
+		k1 = 0x8000 | (op << 12) | (table << 8) | index;
+		k2 = (hue << 8) | (value & 0xFF);
+		k = (index * 5 + op * 64 + hue * 8 + value) & (NKEY - 1);
+		while (st->key1[k] != 0)
+		{
+			if (st->key1[k] == k1 && st->key2[k] == k2)
+			{
+				t = st->key_tile[k];
+				break;
+			}
+			k = (k + 1) & (NKEY - 1);
+		}
+	}
 	if (t == 0)
 	{
-		const Uint8 *data = sp->data, *end = sp->data + sp->size;
-		unsigned px = 0, py = 0, pitch = w * 16;
+		unsigned pitch = w * 16;
 
 		t = alloc_tiles(w * h);
 		if (t == 0)
 			return;
 		memset(card_buf, 0, w * h * 256);
-		for (; data < end; ++data)
+		if (edge)
 		{
-			switch (*data)
-			{
-			case 255: data++; px += *data; break;
-			case 254: px = sp->width; break;
-			case 253: px++; break;
-			default:
-				if (px < 64 && py < 64)
-					card_buf[py * pitch + px] = *data;
-				px++;
-				break;
-			}
-			if (px >= sp->width)
-			{
-				px = 0;
-				py++;
-			}
+			decode_shape(sp, pitch, 0, 1, OP_BLACK, 0, 0);
+			decode_shape(sp, pitch, 2, 1, OP_BLACK, 0, 0);
+			decode_shape(sp, pitch, 1, 0, OP_BLACK, 0, 0);
+			decode_shape(sp, pitch, 1, 2, OP_BLACK, 0, 0);
+			decode_shape(sp, pitch, 1, 1, OP_HV, hue, value);
 		}
-		to_tiles(w, h);
+		else
+			decode_shape(sp, pitch, 0, 0, op, hue, value);
+		if (w * h > 1)
+			to_tiles(w, h);
 		upload(t, w * h);
-		up_kind[2]++;
-		up_kind[3] += w * h;
-		shape_tile[table][index] = t;
+		t = KEEP(t);
+		if (op == OP_PLAIN)
+			kept[index] = t;
+		else
+		{
+			st->key1[k] = k1;
+			st->key2[k] = k2;
+			st->key_tile[k] = t;
+		}
 	}
-	add(x, y, t, w, h, mode);
+	add(x - edge, y - edge, t, w, h, mode);
+}
+
+/* Does this draw go to the card?  Not the HUD's and the menus'. */
+#define ON_CARD(surface) ((surface) != VGAScreenSeg && on)
+
+void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned index, unsigned mode)
+{
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_PLAIN, 0, 0, mode);
+}
+
+static void shape_dirty(SDL_Surface *surface, int x, int y, unsigned table, unsigned index)
+{
+	if (index < sprite_table[table].count)
+		fgx_card_dirty(surface, x, y, sprite(table, index)->width, sprite(table, index)->height);
+}
+
+/* Strings are drawn tick after tick, the same and in the same place.  True:
+ * this one was, and its entries are in the table again.  False: draw it, then
+ * call fgx_card_record(). */
+bool fgx_card_replay(SDL_Surface *surface, int x, int y, const char *s, unsigned how)
+{
+	unsigned i, n;
+	struct text *t;
+
+	if (!ON_CARD(surface))
+		return false;
+	st->rec = NULL;
+	if (fgxc_show != SHOW)
+		return false;
+	for (i = 0, t = st->text; i < NTEXT; i++, t++)
+		if (t->n != 0 && t->x == x && t->y == y && t->how == how && strcmp(t->s, s) == 0)
+		{
+			n = t->n;
+			if (ndesc + n > MAXDESC)
+				return false;
+			ndesc += n;
+			tblp -= n * 8;
+			memcpy(tblp, t->desc, n * 8);
+			return true;
+		}
+	if (strlen(s) >= TEXT_LEN)
+		return false;
+	/* over the same place's last string, or the oldest */
+	for (i = 0, t = st->text; i < NTEXT; i++, t++)
+		if (t->x == x && t->y == y)
+			break;
+	if (i == NTEXT)
+	{
+		t = st->text + st->text_next;
+		st->text_next = (st->text_next + 1) % NTEXT;
+	}
+	t->n = 0;
+	t->x = x;
+	t->y = y;
+	t->how = how;
+	strcpy(t->s, s);
+	st->rec = t;
+	st->rec_n = ndesc;
+	return false;
+}
+
+void fgx_card_record(void)
+{
+	unsigned n;
+	struct text *t = st == NULL ? NULL : st->rec;
+
+	if (t == NULL)
+		return;
+	n = ndesc - st->rec_n;
+	if (n <= TEXT_DESC)
+	{
+		memcpy(t->desc, tblp, n * 8);
+		t->n = n;
+	}
+	st->rec = NULL;
+}
+
+/* JE_outText five times over, black at each side and then in colour: one
+ * sprite a letter here.  False: not the card's, draw it. */
+bool fgx_card_text(SDL_Surface *surface, int x, int y, const char *s, unsigned hue, int value)
+{
+	int bright = 0;
+
+	if (!ON_CARD(surface) || value < 0)
+		return false;
+	if (fgx_card_replay(surface, x, y, s, (hue << 8) | value | 0x80))
+		return true;
+	for (; *s != '\0'; ++s)
+	{
+		int id = fontMap[(unsigned char)*s];
+
+		if (*s == ' ')
+			x += 6;
+		else if (*s == '~')
+			bright = 4 - bright;
+		else if (id != -1 && sprite_exists(TINY_FONT, id))
+		{
+			shape(x, y, TINY_FONT, id, OP_SHADED, hue, value + bright, FGX_COVER);
+			x += sprite(TINY_FONT, id)->width + 1;
+		}
+	}
+	fgx_card_record();
+	return true;
+}
+
+/* SDL_FillRect.  True: it is on the card (or of no use there) and is done. */
+bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color)
+{
+	int x, y, w, h, ax, ay;
+	unsigned k1, k2, k, t;
+
+	if (!on || st == NULL)
+		return false;
+	if (surface == VGAScreenSeg)
+	{
+		if (rect == NULL)
+			st->hud_all = true;
+		else
+			fgx_card_dirty(surface, rect->x, rect->y, rect->w, rect->h);
+		return false;
+	}
+	if (!st->playing || (surface != game_screen && surface != VGAScreen2))
+		return false;
+	if (rect == NULL || rect->w == 0 || rect->h == 0)
+		return true;                 /* nothing is under the backgrounds */
+	w = rect->w < 16 ? rect->w : 16;
+	h = rect->h < 16 ? rect->h : 16;
+	color &= 0xFF;
+	if (color == 0)
+		color = BLACK;
+	k1 = 0x8000 | (OP_RECT << 12) | color;
+	k2 = (w << 8) | h;
+	k = (color * 3 + w * 16 + h) & (NKEY - 1);
+	while (st->key1[k] != 0 && (st->key1[k] != k1 || st->key2[k] != k2))
+		k = (k + 1) & (NKEY - 1);
+	if (st->key1[k] == 0)
+	{
+		t = alloc_tiles(1);
+		if (t == 0)
+			return true;
+		memset(card_buf, 0, 256);
+		for (y = 0; y < h; y++)
+			memset(card_buf + y * 16, color, w);
+		upload(t, 1);
+		t = KEEP(t);
+		st->key1[k] = k1;
+		st->key2[k] = k2;
+		st->key_tile[k] = t;
+	}
+	t = st->key_tile[k];
+	/* the last of a row or column is moved back to end with the rectangle */
+	for (y = 0; y < (int)rect->h; y += 16)
+	{
+		ay = y + h > (int)rect->h ? (int)rect->h - h : y;
+		for (x = 0; x < (int)rect->w; x += 16)
+		{
+			ax = x + w > (int)rect->w ? (int)rect->w - w : x;
+			add(rect->x + ax, rect->y + ay, t, 1, 1, FGX_COVER);
+		}
+	}
+	return true;
+}
+
+/* Part of the HUD was drawn. */
+void fgx_card_dirty(SDL_Surface *surface, int x, int y, int w, int h)
+{
+	unsigned i;
+
+	if (!on || surface != VGAScreenSeg || st->hud_all || st->in_gauge)
+		return;
+	if (x < 0) { w += x; x = 0; }
+	if (y < 0) { h += y; y = 0; }
+	if (x + w > 320) w = 320 - x;
+	if (y + h > 200) h = 200 - y;
+	if (w <= 0 || h <= 0)
+		return;
+	for (i = 0; i < st->nrect; i++)      /* gauges are drawn a piece at a time */
+	{
+		int ax = st->rect[i].x, ay = st->rect[i].y;
+		int bx = ax + st->rect[i].w, by = ay + st->rect[i].h;
+
+		if (i + 1 < NRECT && (x > bx + 2 || x + w + 2 < ax || y > by + 2 || y + h + 2 < ay))
+			continue;
+		if (x < ax) ax = x;
+		if (y < ay) ay = y;
+		if (x + w > bx) bx = x + w;
+		if (y + h > by) by = y + h;
+		st->rect[i].x = ax;
+		st->rect[i].y = ay;
+		st->rect[i].w = bx - ax;
+		st->rect[i].h = by - ay;
+		return;
+	}
+	st->rect[i].x = x;
+	st->rect[i].y = y;
+	st->rect[i].w = w;
+	st->rect[i].h = h;
+	st->nrect++;
+}
+
+/* Rows of the HUD to the page, all of them or only those that have changed
+ * since they were last sent (st->sent is the screen as it is on the card). */
+static void hud_rows(int x, int y, int w, int h, bool all)
+{
+	char *p = (char *)VGAScreenSeg->pixels + (unsigned)y * 320 + x;
+	char *old = (char *)st->sent + (unsigned)y * 320 + x;
+	long at = (long)(SCREEN_Y + y) * 640 + SCREEN_X + x;
+
+	__asm_p0 = p;
+	fc_pa = old;
+	fc_pb = (char *)at;
+	fc_x = h;
+	fc_y = 0;                          /* rows sent */
+	fc_t = all;
+	__asm_w1 = w;
+	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fc_pa", "STA _fcc_fpr1", "LDA fc_pa+2", "STA _fcc_fpr1+2",
+	    "LDA fc_pb", "STA _fcc_fpr2", "LDA fc_pb+2", "STA _fcc_fpr2+2",
+	    "@hr_row", "SEP #$20", "MX %10", "LDY #0", "LDA fc_t", "BNE @hr_send",
+	    "@hr_cmp", "LDA [_fcc_fpr0],Y", "CMP [_fcc_fpr1],Y", "BNE @hr_send",
+	    "INY", "CPY __asm_w1", "BCC @hr_cmp", "BRA @hr_next",
+	    "@hr_send", "LDY #0",
+	    "LDA _fcc_fpr2", "STAL $E0C0B3", "LDA _fcc_fpr2+1", "STAL $E0C0B4",
+	    "LDA _fcc_fpr2+2", "STAL $E0C0B6",
+	    "@hr_px", "LDA [_fcc_fpr0],Y", "STA [_fcc_fpr1],Y", "STAL $E0C0B2",
+	    "INY", "CPY __asm_w1", "BCC @hr_px",
+	    "REP #$20", "MX %00", "INC fc_y", "SEP #$20", "MX %10",
+	    "@hr_next", "REP #$20", "MX %00",
+	    "LDA _fcc_fpr0", "CLC", "ADC #320", "STA _fcc_fpr0",
+	    "LDA _fcc_fpr1", "CLC", "ADC #320", "STA _fcc_fpr1",
+	    "LDA _fcc_fpr2", "CLC", "ADC #640", "STA _fcc_fpr2",
+	    "LDA _fcc_fpr2+2", "ADC #0", "STA _fcc_fpr2+2",
+	    "DEC fc_x", "BEQ *+5", "BRL @hr_row");
+}
+
+static void hud_rect(int x, int y, int w, int h, bool all)
+{
+	unsigned n;
+
+	hud_rows(x, y, w, h, all);
+	n = (unsigned)w * (unsigned)fc_y;
+	fgx_card_tilebytes += n;
+}
+
+/* A gauge is about to be drawn, a rectangle at a time, all of it in this. */
+void fgx_card_gauge(SDL_Surface *surface, int x, int y, int w, int h)
+{
+	fgx_card_dirty(surface, x, y, w, h);
+	if (st != NULL)
+		st->in_gauge = w != 0;
+}
+
+static void hud(void)
+{
+	unsigned i;
+
+	if (!st->hud_all && st->nrect == 0)
+		return;
+	io_reg(CR_TARGET, CT_PAGE);
+	if (st->hud_all)
+	{
+		hud_rect(264, 0, 56, 184, true);
+		hud_rect(0, 184, 320, 16, true);
+		st->hud_all = false;
+	}
+	else
+		for (i = 0; i < st->nrect; i++)
+			hud_rect(st->rect[i].x, st->rect[i].y, st->rect[i].w, st->rect[i].h, false);
+	st->nrect = 0;
+}
+
+/* A picture between levels: the game loop's HUD starts from it. */
+void fgx_card_showvga(void)
+{
+	if (!on)
+		return;
+	st->hud_all = true;
+	st->playing = false;
+}
+
+/* The backgrounds. */
+
+/* A layer's map as cell numbers, 16 to a row, 0 for none.  A level's rows
+ * follow one another in memory and the window can start at any tile, so what
+ * is past the end of a row here is the next one's start, as it is there. */
+void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref)
+{
+	static const Uint8 first[3] = { 1, 1 + 72, 1 + 72 + 71 };
+	unsigned x, y, n, c;
+	Uint8 *out = card_buf;
+	const Uint8 *in = map;
+
+	if (!on)
+		return;
+	io_reg(CR_TARGET, CT_MAPS);
+	n = (unsigned)width * rows;
+	for (y = 0; y < (unsigned)rows; y++)
+	{
+		for (x = 0; x < 16; x++)
+		{
+			c = y * width + x < n ? in[x] : 0;
+			c = y * width + x < n && ref[c] != NULL ? first[layer] + c : 0;
+			out[2 * x] = (Uint8)c;
+			out[2 * x + 1] = (Uint8)(c >> 8);
+		}
+		in += width;
+		io_stream(((long)layer << 15) + y * 32, card_buf, 32);
+	}
+	st->off[layer] = 0;
+	st->row[layer] = 0;
+}
+
+static void cells(unsigned first, const Uint8 *sh, unsigned stride, unsigned n)
+{
+	unsigned i, y;
+
+	for (i = 0; i < n; i++, sh += stride)
+	{
+		for (y = 0; y < 28; y++)
+			memcpy(card_buf + y * 32, sh + y * 24, 24);
+		io_stream((long)(first + i) << 10, card_buf, 28 * 32);
+	}
+}
+
+void fgx_card_level(void)
+{
+	if (!on)
+		return;
+	st->fresh = true;                    /* all the sheets' patterns, too */
+	io_reg(CR_TARGET, CT_CELLS);
+	cells(1, (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
+	cells(1 + 72, (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
+	cells(1 + 72 + 71, (const Uint8 *)megaData3.shapes[0].sh, sizeof megaData3.shapes[0], 70);
+}
+
+/* What is drawn already is behind the layer drawn now. */
+static void put_behind(unsigned bit)
+{
+	unsigned i;
+	Uint8 *p = (Uint8 *)tblp + 5;
+
+	for (i = 0; i < ndesc; i++, p += 8)
+		*p |= bit;
+}
+
+/* Layer 0-2 is drawn: rows of 24x28 tiles from map pointer `at', the first
+ * at (x, y - 28), as draw_background_1 to _3 have it.  x is 0-23, y 0-27. */
+void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes, int x, int y, bool blend)
+{
+	unsigned d = (unsigned)(unsigned long)at - (unsigned)(unsigned long)base;
+	unsigned in = d - st->off[layer];
+	int row, down;
+	Uint8 *p;
+
+	if (!on)
+		return;
+	if (in >= rowbytes)
+	{
+		if (in + rowbytes < rowbytes)        /* up a row, as scrolling does */
+		{
+			st->off[layer] -= rowbytes;
+			st->row[layer]--;
+		}
+		else if (d >= 0xF000)
+		{
+			st->off[layer] = -rowbytes;
+			st->row[layer] = -1;
+		}
+		else
+		{
+			st->row[layer] = d / rowbytes;
+			st->off[layer] = st->row[layer] * rowbytes;
+		}
+		in = d - st->off[layer];
+	}
+	in >>= 2;
+	row = st->row[layer];
+	down = 28 - y;
+	if (y == 0)
+	{
+		row++;
+		down = 0;
+	}
+	if (x == 0)
+		in++;
+	else
+		x = 24 - x;
+	if (in > 5)
+		st->column++;                    /* past the 16 on the card */
+	p = st->places + layer * 4;
+	p[0] = x;
+	p[1] = in;
+	p[2] = row;
+	p[3] = (Uint8)(((row >> 8) & 3) | (down << 3));
+	switch (layer)
+	{
+	case 0:
+		st->playing = true;
+		st->seen |= 2;
+		break;
+	case 1:
+		if (!(st->expect & 4))
+			put_behind(BEHIND_A >> 8);
+		if (st->seen & 16)
+			st->order++;                 /* over layer 3: the card has it under */
+		st->seen |= 4;
+		st->places[12] = blend ? 3 : 1;
+		fgxc_show = (st->expect & 16) && !(st->seen & 16) ? SHOW | BEHIND_C : SHOW;
+		break;
+	case 2:
+		if (!(st->expect & 16))
+			put_behind(BEHIND_C >> 8);
+		st->seen |= 16;
+		fgxc_show = (st->expect & 4) && !(st->seen & 4) ? SHOW | BEHIND_A : SHOW;
+		break;
+	}
+}
+
+/* Behind them all, seen where layer 1 is colour 0. */
+void fgx_card_stars(void)
+{
+	if (!on)
+		return;
+	__asm_p0 = (char *)&starfield_stars[0];
+	fc_pa = (char *)st->star_row;
+	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fc_pa", "STA _fcc_fpr2", "LDA fc_pa+2", "STA _fcc_fpr2+2",
+	    "LDA fgxc_p", "STA _fcc_fpr1", "LDA fgxc_p+2", "STA _fcc_fpr1+2",
+	    "LDX #594",                /* the last star's colour: 99 * 6 */
+	    "@cs_l",
+	    "LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @cs_out",
+	    "TXY", "INY", "INY",
+	    "LDA [_fcc_fpr0],Y", "CMP #56640", "BCS @cs_n",   /* 177 rows */
+	    "STA fc_x", "XBA", "AND #$00FF", "ASL", "ASL", "TAY",
+	    "LDA fc_x", "SEC", "SBC [_fcc_fpr2],Y", "STA fc_x",
+	    "INY", "INY", "LDA [_fcc_fpr2],Y", "TAY",
+	    "LDA fc_x", "CMP #320", "BCC @cs_y",
+	    "SBC #320", "INY",
+	    "@cs_y",
+	    "CMP #23", "BCC @cs_n", "CMP #289", "BCS @cs_n",
+	    "ADC #135", "STA fc_x",    /* + FIELD_X - 1; carry is clear */
+	    "TYA", "CLC", "ADC #79", "STA fc_y",
+	    "TXY", "LDA [_fcc_fpr0],Y", "AND #$000F", "ORA #$9EF0", "STA fc_t",
+	    "LDA _fcc_fpr1", "SEC", "SBC #8", "STA _fcc_fpr1",
+	    "LDA fc_x", "STA [_fcc_fpr1]",
+	    "LDY #2", "LDA fc_y", "STA [_fcc_fpr1],Y",
+	    "INY", "INY", "LDA fc_t", "STA [_fcc_fpr1],Y",
+	    "INY", "INY", "LDA #0", "STA [_fcc_fpr1],Y",
+	    "INC fgxc_n",
+	    "@cs_n",
+	    "TXA", "SEC", "SBC #6", "TAX", "BMI @cs_out", "BRL @cs_l",
+	    "@cs_out",
+	    "LDA _fcc_fpr1", "STA fgxc_p");
+}
+
+/* The n particles of fgx_sp_draw (varz.c), z already counted down. */
+void fgx_card_particles(int n)
+{
+	if (!on || n == 0)
+		return;
+	__asm_w1 = n * 2;
+	__asm_p0 = (char *)&superpixels[0];
+	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fgxc_p", "STA _fcc_fpr1", "LDA fgxc_p+2", "STA _fcc_fpr1+2",
+	    "LDX #0",
+	    "@cp_l",
+	    "CPX __asm_w1", "BCC *+5", "BRL @cp_out",
+	    "LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @cp_out",
+	    "LDA fgx_sp_draw,X", "INX", "INX",
+	    "ASL", "ASL", "STA fc_t", "ASL", "CLC", "ADC fc_t", "TAY",   /* * 12 */
+	    "LDA [_fcc_fpr0],Y", "CMP #320", "BCS @cp_l",
+	    "ADC #135", "STA fc_x",    /* + FIELD_X - 1; carry is clear */
+	    "INY", "INY", "LDA [_fcc_fpr0],Y", "CMP #200", "BCS @cp_l",
+	    "ADC #79", "STA fc_y",
+	    "INY", "INY", "LDA [_fcc_fpr0],Y", "INC", "AND #$000F", "STA fc_t",
+	    "TYA", "CLC", "ADC #6", "TAY",
+	    "LDA [_fcc_fpr0],Y", "AND #$00F0", "ORA fc_t", "ORA #$0700", "ORA fgxc_show", "STA fc_t",
+	    "LDA _fcc_fpr1", "SEC", "SBC #8", "STA _fcc_fpr1",
+	    "LDA fc_x", "STA [_fcc_fpr1]",
+	    "LDY #2", "LDA fc_y", "STA [_fcc_fpr1],Y",
+	    "INY", "INY", "LDA fc_t", "STA [_fcc_fpr1],Y",
+	    "INY", "INY", "LDA #$0200", "STA [_fcc_fpr1],Y",   /* average */
+	    "INC fgxc_n",
+	    "BRL @cp_l",
+	    "@cp_out",
+	    "LDA _fcc_fpr1", "STA fgxc_p");
+}
+
+/* A cross of 3x3 in the corner of tile t. */
+static void cross(unsigned t, unsigned c, unsigned arm)
+{
+	memset(card_buf, 0, 256);
+	card_buf[1] = card_buf[16] = card_buf[18] = card_buf[33] = arm;
+	card_buf[17] = c;
+	io_stream((long)t << 8, card_buf, 256);
+}
+
+static void fixed_tiles(void)
+{
+	unsigned i;
+
+	memset(card_buf, 0, 256);
+	io_reg(CR_TARGET, CT_TILES2);
+	io_stream(0, card_buf, 256);
+	io_reg(CR_TARGET, CT_TILES);
+	io_stream(0, card_buf, 256);
+	for (i = 0; i < 16; i++)
+		cross(STAR_TILES + i, 0x90 | i, i >= 4 ? 0x90 | (i - 4) : 0);
+	for (i = 0; i < 256; i++)
+		cross(DOT_TILES + i, i, (i & 0xF0) | ((i & 0x0F) >> 1));
+	for (i = 0; i < 256; i++)
+	{
+		st->star_row[i * 2] = (i * 4) / 5 * 320;          /* i * 256 / 320 */
+		st->star_row[i * 2 + 1] = (i * 4) / 5;
+	}
+}
+
+/* The end of a tick's drawing: every pixel's hue is `hue' and its value
+ * `brightness' more, unless they are -99. */
+void fgx_card_filter(int hue, int brightness)
+{
+	if (st == NULL || (st->hue == hue && st->brightness == brightness))
+		return;
+	st->hue = hue;
+	st->brightness = brightness;
+	pal_dirty = true;
 }
 
 void fgx_card_palette_changed(void)
 {
 	pal_dirty = true;
+	if (st != NULL)
+		st->pal_new = true;
 }
 
+/* The palette as the card has it, through the screen filter. */
 static void send_palette(void)
 {
-	unsigned i;
+	unsigned h, v, from;
+	int b;
+	Uint16 *out = (Uint16 *)card_buf, *in, *pal = st->pal;
+	Uint8 *value = st->value;
 
-	/* rgb_palette: 0x00RRGGBB (fgx_sdl.c's SDL_MapRGB), set with the palette */
-	for (i = 0; i < 256; i++)
+	if (st->pal_new)
 	{
-		Uint32 c = rgb_palette[i];
-		card_buf[i * 2] = (Uint8)(((c >> 8) & 0xF0) | ((c >> 4) & 0x0F));
-		card_buf[i * 2 + 1] = (Uint8)((c >> 20) & 0x0F);
+		/* rgb_palette: 0x00RRGGBB (fgx_sdl.c's SDL_MapRGB), set with it */
+		for (h = 0; h < 256; h++)
+		{
+			Uint32 c = rgb_palette[h];
+
+			pal[h] = (Uint16)((((unsigned)c >> 8) & 0xF0) | (((unsigned)c >> 4) & 0x0F) |
+			    ((unsigned)(c >> 12) & 0x0F00));
+		}
+		st->pal_new = false;
+	}
+	for (v = 0; v < 16; v++)
+	{
+		b = v;
+		if (st->brightness != -99)
+		{
+			b += st->brightness;
+			b = b < 0 || b > 0x1E ? 0 : b > 0x0F ? 0x0F : b;
+		}
+		value[v] = b * 2;
+	}
+	for (h = 0; h < 16; h++)
+	{
+		from = st->hue != -99 ? st->hue & 0x0F : h;
+		in = pal + from * 16;
+		__asm_p0 = (char *)in;
+		fc_pa = (char *)value;
+		fc_pb = (char *)(out + h * 16);
+		__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+		    "LDA fc_pa", "STA _fcc_fpr1", "LDA fc_pa+2", "STA _fcc_fpr1+2",
+		    "LDA fc_pb", "STA _fcc_fpr2", "LDA fc_pb+2", "STA _fcc_fpr2+2",
+		    "LDX #15",
+		    "@sp_l", "TXY", "LDA [_fcc_fpr1],Y", "AND #$00FF", "TAY",
+		    "LDA [_fcc_fpr0],Y", "STA _fcc_tmp_b",
+		    "TXA", "ASL", "TAY", "LDA _fcc_tmp_b", "STA [_fcc_fpr2],Y",
+		    "DEX", "BPL @sp_l");
 	}
 	io_regs(CR_PALETTE, card_buf, 512);
 	fgx_card_regbytes += 512 + 2 * 16;
 	pal_dirty = false;
 }
 
-/* The card's 640x360 picture, sprites only, taken from the console as
+/* The card's 640x360 picture, taken from the console as
  * card_mode() does; given back as the console's text mode. */
 void fgx_card_init(void)
 {
+	unsigned i;
+
 	if (!card_present())
 	{
 		fprintf(stderr, "tyrian: no A2FPGA card; drawing nothing\n");
 		return;
 	}
 	card_buf = malloc(4096);
+	st = calloc(1, sizeof *st);
 	tbl = calloc(MAXDESC * 2, 8);
 	if (tbl != NULL && ((unsigned long)tbl >> 16) != ((unsigned long)(tbl + MAXDESC * 16 - 1) >> 16))
 	{
@@ -622,14 +1384,32 @@ void fgx_card_init(void)
 	}
 	tblp = (char *)tbl + MAXDESC * 8;
 	sheet = calloc(NSHEET, sizeof *sheet);
-	if (card_buf == NULL || tbl == NULL || sheet == NULL)
+	if (card_buf == NULL || st == NULL || (st->sent = malloc(64000)) == NULL || tbl == NULL || sheet == NULL)
 	{
 		fprintf(stderr, "tyrian: no memory for the card\n");
 		return;
 	}
 	io_wr(0, 0x88);
 	io_reg(0x010A, 8);
-	io_reg(CR_SCROLLS + 8, 8);       /* sprites only: no bitmap, no layers */
+	/* An empty page and empty maps.  The window: $0150-$0157. */
+	memset(card_buf, 0, 4096);
+	io_reg(CR_TARGET, CT_PAGE);
+	for (i = 0; i < 57; i++)
+		io_stream((long)i << 12, card_buf, 4096);
+	io_reg(CR_TARGET, CT_MAPS);
+	for (i = 0; i < 24; i++)
+		io_stream((long)i << 12, card_buf, 4096);
+	fixed_tiles();
+	((Uint16 *)card_buf)[0] = SCREEN_X;
+	((Uint16 *)card_buf)[1] = SCREEN_X + 264;
+	((Uint16 *)card_buf)[2] = SCREEN_Y;
+	((Uint16 *)card_buf)[3] = SCREEN_Y + 184;
+	io_regs(CR_PLACES, card_buf, 8);
+	shown = MAXDESC;                     /* by whoever had the card before */
+	st->places[12] = 1;
+	st->hue = st->brightness = -99;
+	st->hud_all = true;
+	st->pal_new = true;
 	pal_dirty = true;
 	on = true;
 }
@@ -641,14 +1421,11 @@ void fgx_card_close(void)
 	on = false;
 	io_reg(0x010A, 8);
 	io_wr(0, 0x8F);
-#ifndef FGXC_VERIFY
-	fprintf(stderr, "card: in-tick %u 2x2 %u plain %u shapes %u tiles\n", up_kind[0], up_kind[1], up_kind[2], up_kind[3]);
-#else
-	fprintf(stderr, "d1 %u %u\n", fgxc_checked, fgxc_bad);
-#endif
+	fprintf(stderr, "card: %u dropped %u order %u column %u full %u forgot\n", st->dropped, st->order, st->column, st->full, st->forgot);
 }
 
-/* The tick's table to the card, last drawn first, and the rest hidden. */
+/* The tick to the card: the table, last drawn first, and the rest hidden;
+ * the HUD's changes; and where the layers are. */
 void fgx_card_frame(void)
 {
 	unsigned i, n;
@@ -663,8 +1440,28 @@ void fgx_card_frame(void)
 	i = n > shown ? n : shown;
 	io_regs(CR_TABLE, tbl + (unsigned)(MAXDESC - n) * 8, i * 8);
 	tblp = (char *)tbl + MAXDESC * 8;
-	io_reg(CR_SPRITES, 0);
-	fgx_card_regbytes += i * 8 + 2 * ((i * 8 + 31) / 32) + 3;
+	hud();
+	io_regs(CR_PLACES + 8, st->places, 12);
+	st->layers = 1 | 8 | st->seen;
+	if (st->layers != st->layers_sent)
+	{
+		io_reg(CR_SCROLLS + 8, st->layers);
+		st->layers_sent = st->layers;
+	}
+	/* What the card takes at its next blank: CR_SPRITES, then CR_CELLS.  The
+	 * writes are together so that a blank between them, which shows a tick's
+	 * sprites over the layers of another, is as rare as can be. */
+	__asm_w0 = st->places[12];
+	__asm("PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA #$49", "STAL $E0C0B7", "LDA #$01", "STAL $E0C0BC", "STAL $E0C0BD",
+	    "LDA #$64", "STAL $E0C0B7", "LDA #$01", "STAL $E0C0BC",
+	    "LDA __asm_w0", "STAL $E0C0BD",
+	    "PLP", "MX %00");
+	st->expect = st->seen;
+	st->seen = 0;
+	st->places[12] = 1;
+	fgxc_show = st->expect & 4 ? SHOW | BEHIND_A : st->expect & 16 ? SHOW | BEHIND_C : SHOW;
+	fgx_card_regbytes += i * 8 + 2 * ((i * 8 + 31) / 32) + 3 + 15;
 	fgx_card_ndesc = n;
 	shown = n;
 	ndesc = 0;
@@ -693,14 +1490,15 @@ void fgx_card_frame(void)
 	"ASL", "ORA #" #two, "CMP fgxc_slots", "BCC *+5", "BRL @" #fn "_slow", \
 	"ASL", "TAY", \
 	"LDA fgxc_tiles", "STA _fcc_fpr0", "LDA fgxc_tiles+2", "STA _fcc_fpr0+2", \
-	"LDA [_fcc_fpr0],Y", "BNE *+5", "BRL @" #fn "_slow", "ORA #$8000", "STA fc_t", \
+	"LDA [_fcc_fpr0],Y", "BNE *+5", "BRL @" #fn "_slow", "STA fc_m", "ORA fgxc_show", "STA fc_t", \
 	"LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @" #fn "_slow", "INC fgxc_n", \
 	"LDA fgxc_p", "SEC", "SBC #8", "STA fgxc_p", "STA _fcc_fpr0", \
 	"LDA fgxc_p+2", "STA _fcc_fpr0+2", \
-	"LDA " FGXC_AT(10, fn), "CLC", "ADC #164", "STA [_fcc_fpr0]", \
-	"LDA " FGXC_AT(12, fn), "CLC", "ADC #88", "LDY #2", "STA [_fcc_fpr0],Y", \
+	"LDA " FGXC_AT(10, fn), "CLC", "ADC #136", "STA [_fcc_fpr0]", \
+	"LDA " FGXC_AT(12, fn), "CLC", "ADC #80", "LDY #2", "STA [_fcc_fpr0],Y", \
 	"LDA fc_t", "LDY #4", "STA [_fcc_fpr0],Y", \
-	__VA_ARGS__, "LDY #6", "STA [_fcc_fpr0],Y", \
+	__VA_ARGS__, "BIT fc_m", "BPL *+5", "ORA #$0010", \
+	"LDY #6", "STA [_fcc_fpr0],Y", \
 	"BRL @" #fn "_done", \
 	"@" #fn "_slow", \
 	__VA_ARGS__, "XBA", "AND #$00FF", "TAX", \
@@ -721,12 +1519,68 @@ void fgx_card_frame(void)
 
 void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
-	fgx_card_shape(surface, x, y, table, index, FGX_COVER);
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_PLAIN, 0, 0, FGX_COVER);
+	else
+	{
+		fgx_sw_blit_sprite(surface, x, y, table, index);
+		shape_dirty(surface, x, y, table, index);
+	}
 }
 
 void blit_sprite_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
-	fgx_card_shape(surface, x, y, table, index, FGX_AVERAGE);
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_PLAIN, 0, 0, FGX_AVERAGE);
+	else
+	{
+		fgx_sw_blit_sprite_blend(surface, x, y, table, index);
+		shape_dirty(surface, x, y, table, index);
+	}
+}
+
+void blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+{
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_HV, hue, value, FGX_COVER);
+	else
+	{
+		fgx_sw_blit_sprite_hv_unsafe(surface, x, y, table, index, hue, value);
+		shape_dirty(surface, x, y, table, index);
+	}
+}
+
+void blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+{
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_CLAMP, hue, value, FGX_COVER);
+	else
+	{
+		fgx_sw_blit_sprite_hv(surface, x, y, table, index, hue, value);
+		shape_dirty(surface, x, y, table, index);
+	}
+}
+
+void blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+{
+	if (ON_CARD(surface))
+		shape(x, y, table, index, OP_CLAMP, hue, value, FGX_AVERAGE);
+	else
+	{
+		fgx_sw_blit_sprite_hv_blend(surface, x, y, table, index, hue, value);
+		shape_dirty(surface, x, y, table, index);
+	}
+}
+
+void blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, bool black)
+{
+	if (ON_CARD(surface))
+		shape(x, y, table, index, black ? OP_BLACK : OP_DARK, 0, 0, black ? FGX_COVER : FGX_SHADOW);
+	else
+	{
+		fgx_sw_blit_sprite_dark(surface, x, y, table, index, black);
+		shape_dirty(surface, x, y, table, index);
+	}
 }
 
 void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)

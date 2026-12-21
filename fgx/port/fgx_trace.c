@@ -288,52 +288,6 @@ void trace_frame(int ingame)
 		++nlost;
 }
 
-#ifdef FGX_SECT
-/* SCRATCH (Phase 0 B.4 diagnosis): per-tick time split by phase of the game
- * loop, 8 phases of up to 255 lines each, to /root/tyr_sect.txt. */
-#define NSECT 8
-#define SECT_TICKS 7200U
-static unsigned char *sect;
-static unsigned nsect_ticks;
-static unsigned sect_acc[NSECT];
-static long sect_last;
-
-void fgx_sect(int k)
-{
-	long now = lclock();
-
-	if (sect == NULL)
-		sect = malloc((unsigned long)SECT_TICKS * NSECT);
-	sect_acc[k] += (unsigned)(now - sect_last);
-	sect_last = now;
-	if (k == NSECT - 1) {
-		int i;
-		if (sect != NULL && nsect_ticks < SECT_TICKS)
-		{
-			for (i = 0; i < NSECT; i++)
-				sect[(unsigned long)nsect_ticks * NSECT + i] = sect_acc[i] > 255 ? 255 : sect_acc[i];
-			nsect_ticks++;
-		}
-		for (i = 0; i < NSECT; i++)
-			sect_acc[i] = 0;
-	}
-}
-
-static void sect_write(void)
-{
-	FILE *f = fopen("/root/tyr_sect.txt", "w");
-	unsigned t;
-	int i;
-
-	if (f == NULL || sect == NULL)
-		return;
-	for (t = 0; t < nsect_ticks; t++) {
-		for (i = 0; i < NSECT; i++)
-			fprintf(f, "%u%c", sect[(unsigned long)t * NSECT + i], i == NSECT - 1 ? '\n' : ' ');
-	}
-	fclose(f);
-}
-#endif
 
 int trace_demo_number(void) { return trace_autodemo; }
 
@@ -368,9 +322,6 @@ void trace_demo_ended(void)
 	}
 	if (f != NULL)
 		fclose(f);
-#ifdef FGX_SECT
-	sect_write();
-#endif
 #ifdef TYR_CARD
 	card_write();
 	fgx_card_close();

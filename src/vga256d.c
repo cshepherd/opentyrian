@@ -18,6 +18,9 @@
  */
 #include "trace.h"
 #include "vga256d.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "opentyr.h"
 
@@ -51,6 +54,9 @@ void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1, y1, x2, y2, color */
 {
 	TRACE(trace_spr("rect", surface, -1, 0, a, b, c-a+1, d-b+1, e));
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_dirty(surface, a, b, c - a + 1, d - b + 1);
+#endif
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{

@@ -3880,7 +3880,7 @@ redo:
 			this_player->y = 10;
 
 		// Determines the ship banking sprite to display, depending on horizontal velocity and acceleration
-		int ship_banking = this_player->x_velocity / 2 + (this_player->x - *mouseX_) / 6;
+		int ship_banking = this_player->x_velocity / 2 + (this_player->x - (int)*mouseX_) / 6;
 		ship_banking = MAX(-2, MIN(ship_banking, 2));
 
 		int ship_sprite = ship_banking * 2 + shipGr_;

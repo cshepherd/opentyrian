@@ -1,8 +1,8 @@
-# OpenTyrian on fgx: Phase 0, experiments A and B (Mac only)
+# OpenTyrian on fgx: Phase 0, experiments A, B and C (Mac only)
 
 Date 2026-12-20. Brief: "OpenTyrian on fgx and the cCc A2N20v2-GS".
 
-**Status: partial and provisional.**
+**Status: provisional, on an emulator only.** The latest results are in ["Experiment C"](#addendum-2026-12-21-experiment-c-the-whole-picture-on-the-card) below; the list and summary here are the first report's, of 2026-12-20.
 - Experiment A (desktop reference and demand capture) is complete.
 - Experiment B (can FCC and fgx host the game) has its compile matrix, memory budget and code-size estimate. The CPU time per logical tick is **not measured**: the three core modules do not compile yet.
 - Experiment C (replaying the graphics workload on the card) has not started. Its input, the anonymised replay trace, is ready.
@@ -352,7 +352,80 @@ So:
 - `fgxfs put` onto an existing path adds a second directory entry, and lookup finds the old file. Build every variant disk fresh.
 - `scratchpad/run.sh` forces `FGX_MAME_A2CFG=7`, so every run in this addendum is at 16 MHz.
 
-## Most important remaining uncertainty
+## Addendum, 2026-12-21: experiment C, the whole picture on the card
+
+**The game's demos play on the card with the right picture and the right game, and mostly in time at 16 MHz.** 86 to 98% of ticks are inside 28.75 ms; the median is 16 to 24 ms. p99 is 32 to 48 ms, so the gate (p99 at most 28.75 ms) is **not met**. The misses are in the heaviest moments, where slowing down has been accepted. All of it is in MAME: no real card or IIgs, no sound, no player input.
+
+### CPU per tick
+
+`-DTYR_CARD -DTYR_NODRAW -fno-safepoints`, all five demos. A tick is all its work, sending included, but not patterns uploaded ahead between ticks.
+
+| Demo | 16 MHz median | p95 | p99 | Over 28.75 ms | 12 MHz median | p99 | Over |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 15.8 | 24.1 | 32.0 | 1.9% | 21.3 | 43.3 | 10% |
+| 2 | 19.0 | 36.2 | 48.0 | 14.1% | 25.5 | 65.0 | 37% |
+| 3 | 23.9 | 32.4 | 39.6 | 13.5% | 32.1 | 54.5 | 73% |
+| 4 | 21.0 | 33.2 | 40.8 | 10.7% | 28.2 | 55.4 | 46% |
+| 5 | 17.8 | 28.6 | 37.5 | 4.7% | 23.8 | 49.7 | 23% |
+
+At 12 MHz demo 3 is slow most of the time: 16 MHz is the least this build is good for.
+
+Where a tick goes, at 16 MHz:
+
+| | Median | p99 |
+|---|---:|---:|
+| The game, nothing drawn | 10-15 ms | 22-36 ms |
+| The picture, all of it | 5.0-8.9 ms | 13.6-16.5 ms |
+| of which sending to the card | 1.5-3.1 ms | 3.9-6.8 ms |
+| Bytes sent | 630-1,550 | 1,300-2,260 |
+| Sprite entries | 68-176 | 141-256 |
+
+The demos also draw "INSERT COIN" every tick, 20 sprites that a real game does not have.
+
+**Correction.** The sprites-only figures given earlier the same day (p99 26-42 ms) are too low: the build left out every enemy, because the port's no-draw switch was still on in `blit_enemy`. Demo 1 drew 38 sprites a tick where the desktop draws 57. The figures above have everything.
+
+### The picture against the desktop's
+
+`cmp5.sh` takes the card's 1280x720 output every few seconds, and finds the desktop tick with the nearest 320x200 picture. The desktop's colours are cut to 4 bits a gun, as the card has them.
+
+- **State: identical in all five demos**, every tick, as the state log has it.
+- **198 of 211 pictures have a playfield equal to the desktop's in every pixel.** Nothing shows outside the 320x200.
+- The other 13 differ in 1 to 262 pixels of 48,576, for reasons below. 183 match with the HUD too; the HUD's differences are nearly all the generator gauge, a tick ahead, as it is written at once and the sprites wait for the blank.
+
+Error log:
+
+| What | Where | Why |
+|---|---|---|
+| Sprites missing | Demo 2's boss; a few pixels in demo 4 | Over 256 entries (1,757 sprites left out in demo 2's 4,988 ticks, 154 in demo 4's), or over 64 strips on a line (141 of demo 2's frames, from the trace) |
+| A sprite's first column missing | x 263, one picture | Dropped when only that column is inside the playfield |
+| Not done | None of it is in the demos | The screen filters for lava, water, ice and blur; the flipped screen; the headlight; layer 2 over layer 3 (`background2over` 2); the HUD in a colour filter |
+
+Comparing pictures found four faults that the state log could not: a palette and a HUD ruined by an assembly pointer; no stars, for the same reason; the last program's sprites left on the screen; and **the player's ship leaning the wrong way**. That one was the game's: `x - *mouseX` is unsigned where `int` is 16 bits, so a negative difference divided by 6 leaned the ship hard right. The other divisions and shifts that the compiler warns of were read and are sound.
+
+### What the card needed
+
+Without these the picture could not be made; all are in the gateware (fgx branch `tyrian/card`), with MAME's card and the test benches alike:
+
+1. **Sprites that shadow, average and recolour.** The card has to do these, since the CPU cannot read its picture.
+2. **Three layers of 24x28 cells, a window, and sprites between any two.** Every one of the demos draws all three layers. A whole level is on the card (at most 213 different cells), so a scroll is 12 bytes a tick and nothing is streamed.
+3. **4,096 sprite tiles.** With 2,048 patterns had to be replaced in play and those ticks were p99. All of a level's sheets now go up at its start; 54 to 190 tiles a demo are still made in play, for shapes and glyphs first seen.
+
+The bitstream builds with no timing violations (82 MHz where 54 is needed), 63% of the logic and 28 of 46 block RAMs.
+
+The smallest change that would remove what is left of the picture's faults is **more sprites: 512 entries, and 96 or 128 strips on a line**. With three layers and 64 strips the longest line took 1,727 of 2,400 clocks, so about 96 may fit; that is not tried. It would do nothing for time, most of which is now the game's own code.
+
+### Verdict
+
+**Go on to an integrated slice, provisionally.** At 16 MHz the game runs, looks right and keeps time outside its heaviest moments. What the plan's table asks for and has not been measured:
+
+- a real card and IIgs: above all what a write to the card costs, which MAME takes from the bus's rules;
+- sound (the plan is trackerized music on the Ensoniq and effects as one-shots): its cost comes on top of every figure here;
+- a player's input, two players, and levels outside the five demos;
+- anything else running on fgx at the same time.
+
+The largest remaining uncertainty is the first: the bitstream has never been on a card.
+
+## Most important remaining uncertainty (as of B.3)
 
 ~~CPU time per simulation tick on FCC code~~ is now measured (median 23.0 ms, p99 47.5 ms at 16 MHz; see the 2026-12-21 addendum). The open question is whether B.4 optimization can bring p99 from 47.5 ms to 13.33 ms, about 3.6×, or whether the target should be the game's own 28.75 ms cadence, where 23% of ticks still miss. The original text follows:
 

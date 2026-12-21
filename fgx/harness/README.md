@@ -15,3 +15,11 @@ were run, so the absolute paths in them (`/private/tmp/.../scratchpad`, written
   card against baseline tick by tick, samples by C line, by symbol, draw counts.
 - `guest/`: the scripts the manifests stage on the FGX disk as `/root/rt.sh`.
 - `manifests/`: go in fgx's `tools/mame_test/tests/`.
+- `net.py DIR`, `excess.py DIR`: a card run's ticks less what is uploaded ahead
+  between them, with what was sent; the same against the no-draw build's ticks.
+- `cmp5.sh TAG`: demos 1-5 on the card with a picture every few seconds and the
+  state log, both against the desktop's. The desktop's come from the trace
+  build with `TYR_FRAMES=demoN.bin TYR_STATE=stN.txt`. `cmp.c` finds the tick a
+  picture is of and counts the pixels that differ, `cmp.py` runs it, `sum.py`
+  adds up.
+- `pcfn.py TAG`: a profile by function.

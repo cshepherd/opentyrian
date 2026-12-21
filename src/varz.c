@@ -18,6 +18,9 @@
  */
 #include "trace.h"
 #include "varz.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "config.h"
 #include "editship.h"
@@ -1356,6 +1359,10 @@ void JE_drawSP(void)
 	/* The same slots, last to first; the update (x += delta_x, y += delta_y,
 	 * z--) is fgx_sp_update's, what is left is the draw (Phase 0 B.4). */
 	const int fgx_n = fgx_sp_update();
+#ifdef TYR_CARD
+	fgx_card_particles(fgx_n);
+	return;
+#endif
 	for (int k = 0; k < fgx_n; k++)
 	{
 		const int i = fgx_sp_draw[k];

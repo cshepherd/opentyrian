@@ -19,6 +19,9 @@
 #include "trace.h"
 #include "varz.h"
 #include "backgrnd.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "config.h"
 #include "mtrand.h"
@@ -49,6 +52,7 @@ void JE_darkenBackground(JE_word neat)  /* wild detail level */
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX JE_darkenBackground"));
 	Uint8 *s = VGAScreen->pixels; /* screen pointer, 8-bit specific */
 	int x, y;
@@ -64,6 +68,7 @@ void JE_darkenBackground(JE_word neat)  /* wild detail level */
 		}
 		s += VGAScreen->pitch - 264;
 	}
+#endif
 }
 
 // Draw row of 12 tiles from map.
@@ -76,6 +81,7 @@ static void blitBackground1Row(SDL_Surface *dst, int_fast16_t x, int_fast16_t y,
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -115,6 +121,7 @@ static void blitBackground1Row(SDL_Surface *dst, int_fast16_t x, int_fast16_t y,
 
 		di += dst_pitch - 12 * 24;
 	}
+#endif
 }
 
 // Draw row of 12 tiles from map.
@@ -127,6 +134,7 @@ static void blitBackgroundRow(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, 
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -198,6 +206,7 @@ static void blitBackgroundRow(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, 
 
 		di += dst_pitch - 12 * 24;
 	}
+#endif
 }
 
 // Draw row of 12 tiles from map with blending.
@@ -210,6 +219,7 @@ static void blitBackgroundRowBlend(SDL_Surface *dst, int_fast16_t x, int_fast16_
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -294,6 +304,7 @@ static void blitBackgroundRowBlend(SDL_Surface *dst, int_fast16_t x, int_fast16_
 
 		di += dst_pitch - 12 * 24;
 	}
+#endif
 }
 
 void draw_background_1(SDL_Surface *surface)
@@ -305,6 +316,10 @@ void draw_background_1(SDL_Surface *surface)
 
 	Uint8 **map = (Uint8 **)mapYPos + mapXbpPos - 12;
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_bg(0, (char *)map, (char *)&megaData1.mainmap[0][0], 14 * 4, mapXPos, backPos, false);
+	return;
+#endif
 	for (int i = -1; i < 7; i++)
 	{
 		blitBackground1Row(surface, mapXPos, (i * 28) + backPos, map);
@@ -330,12 +345,17 @@ void draw_background_2(SDL_Surface *surface)
 		
 		Uint8 **map = (Uint8 **)mapY2Pos + (smoothies[1] ? mapXbpPos : mapX2bpPos) - 12;
 		
+#if defined(__FGX__) && defined(TYR_CARD)
+		fgx_card_bg(1, (char *)map, (char *)&megaData2.mainmap[0][0], 14 * 4, x, backPos2, false);
+#endif
+#if !(defined(__FGX__) && defined(TYR_CARD))
 		for (int i = -1; i < 7; i++)
 		{
 			blitBackgroundRow(surface, x, (i * 28) + backPos2, map);
 			
 			map += 14;
 		}
+#endif
 	}
 	
 	/*Set Movement of background*/
@@ -366,12 +386,17 @@ void draw_background_2_blend(SDL_Surface *surface)
 	
 	Uint8 **map = (Uint8 **)mapY2Pos + mapX2bpPos - 12;
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_bg(1, (char *)map, (char *)&megaData2.mainmap[0][0], 14 * 4, mapX2Pos, backPos2, true);
+#endif
+#if !(defined(__FGX__) && defined(TYR_CARD))
 	for (int i = -1; i < 7; i++)
 	{
 		blitBackgroundRowBlend(surface, mapX2Pos, (i * 28) + backPos2, map);
 		
 		map += 14;
 	}
+#endif
 	
 	/*Set Movement of background*/
 	if (--map2YDelay == 0)
@@ -408,6 +433,10 @@ void draw_background_3(SDL_Surface *surface)
 	
 	Uint8 **map = (Uint8 **)mapY3Pos + mapX3bpPos - 12;
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_bg(2, (char *)map, (char *)&megaData3.mainmap[0][0], 15 * 4, mapX3Pos, backPos3, false);
+	return;
+#endif
 	for (int i = -1; i < 7; i++)
 	{
 		blitBackgroundRow(surface, mapX3Pos, (i * 28) + backPos3, map);
@@ -421,6 +450,7 @@ static void filterScreenHue(SDL_Surface *screen, Uint8 hue)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	Uint8 *screen_pixels = screen->pixels;
 	int screen_pitch = screen->pitch;
 
@@ -444,6 +474,7 @@ static void filterScreenHue(SDL_Surface *screen, Uint8 hue)
 
 		i += screen_pitch - 264;
 	}
+#endif
 }
 
 static void filterScreenValue(SDL_Surface *screen, Sint8 brightness)
@@ -451,6 +482,7 @@ static void filterScreenValue(SDL_Surface *screen, Sint8 brightness)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	Uint8 *screen_pixels = screen->pixels;
 	int screen_pitch = screen->pitch;
 
@@ -579,6 +611,7 @@ static void filterScreenValue(SDL_Surface *screen, Sint8 brightness)
 			i += screen_pitch - 264;
 		}
 	}
+#endif
 }
 
 void JE_filterScreen(JE_shortint col, JE_shortint brightness)
@@ -604,6 +637,10 @@ void JE_filterScreen(JE_shortint col, JE_shortint brightness)
 		}
 	}
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_filter((col != -99 && filtrationAvail) ? col : -99, (brightness != -99 && explosionTransparent) ? brightness : -99);
+	return;
+#endif
 	if (col != -99 && filtrationAvail)
 		filterScreenHue(VGAScreen, col);
 	
@@ -621,6 +658,7 @@ void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX lava_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -696,6 +734,7 @@ void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 	assert(diw == 0);
 	assert(di == 0);
 	assert(si == 0);
+#endif
 }
 
 void water_filter(SDL_Surface *dst, SDL_Surface *src)
@@ -703,6 +742,7 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX water_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -791,6 +831,7 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 	assert(diw == 0);
 	assert(di == 0);
 	assert(si == 0);
+#endif
 }
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
@@ -798,6 +839,7 @@ void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX iced_blur_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -840,6 +882,7 @@ void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 
 	assert(di == 0);
 	assert(si == 0);
+#endif
 }
 
 void blur_filter(SDL_Surface *dst, SDL_Surface *src)
@@ -847,6 +890,7 @@ void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX blur_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -891,6 +935,7 @@ void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 
 	assert(di == 0);
 	assert(si == 0);
+#endif
 }
 
 // Smoothie #6
@@ -899,6 +944,7 @@ void showHeadlight(SDL_Surface *dst, SDL_Surface *src, Sint16 playerX, Sint16 pl
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX showHeadlight"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -1030,6 +1076,7 @@ void showHeadlight(SDL_Surface *dst, SDL_Surface *src, Sint16 playerX, Sint16 pl
 		di += dst_pitch - 264;
 		si += src_pitch - 264;
 	}
+#endif
 }
 
 // Smoothie #9
@@ -1038,6 +1085,7 @@ void showFlipped(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	TRACE(trace_ev("FX showFlipped"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
@@ -1062,6 +1110,7 @@ void showFlipped(SDL_Surface *dst, SDL_Surface *src)
 
 		si += src_pitch;
 	}
+#endif
 }
 
 // Not smoothie #6 xor #9
@@ -1070,6 +1119,7 @@ void showNormal(SDL_Surface *dst, SDL_Surface *src)
 #if defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -1092,6 +1142,7 @@ void showNormal(SDL_Surface *dst, SDL_Surface *src)
 		di += dst_pitch;
 		si += src_pitch;
 	}
+#endif
 }
 
 /* Background Starfield */
@@ -1187,6 +1238,9 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 	/* The moves, in assembly (Phase 0 B.4): position += (speed +
 	 * move_speed) * pitch for every star, 16-bit as JE_word wraps. */
 	fgx_starfield_move(surface->pitch, move_speed);
+#ifdef TYR_CARD
+	fgx_card_stars();
+#endif
 #ifdef TYR_NODRAW
 	(void)p;
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */

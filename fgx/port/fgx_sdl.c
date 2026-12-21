@@ -6,6 +6,7 @@
  * clock (src/trace.c), so frame waits complete at once and the demo plays as
  * it does on the desktop, while fgx_trace.c times each frame on the IIgs's
  * own clock. */
+#include "fgx_card.h"
 #include "SDL.h"
 
 /* ---- core ---- */
@@ -182,6 +183,10 @@ int SDL_FillRect(SDL_Surface *dst, const SDL_Rect *rect, Uint32 color)
 	Uint8 *p;
 	int y;
 
+#ifdef TYR_CARD
+	if (fgx_card_fill(dst, rect, (int)color))
+		return 0;
+#endif
 	if (rect == NULL) {
 		memset(dst->pixels, (int)color, (unsigned long)dst->pitch * dst->h);
 		return 0;

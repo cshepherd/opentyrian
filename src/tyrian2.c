@@ -65,7 +65,7 @@
 #include <string.h>
 #include <stdint.h>
 
-inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset);
+inline static void blit_enemy(SDL_Surface *surface, const struct JE_SingleEnemyType *e, signed int x_offset, signed int y_offset, signed int sprite_offset);
 
 boss_bar_t boss_bar[2];
 
@@ -83,22 +83,22 @@ char tempStr[31];
 JE_byte itemAvail[9][10]; /* [1..9, 1..10] */
 JE_byte itemAvailMax[9]; /* [1..9] */
 
-inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset)
+inline static void blit_enemy(SDL_Surface *surface, const struct JE_SingleEnemyType *e, signed int x_offset, signed int y_offset, signed int sprite_offset)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
-	if (enemy[i].sprite2s == NULL)
+	if (e->sprite2s == NULL)
 		return;
 	
-	const int x = enemy[i].ex + x_offset + tempMapXOfs,
-	          y = enemy[i].ey + y_offset;
-	const unsigned int index = enemy[i].egr[enemy[i].enemycycle - 1] + sprite_offset;
+	const int x = e->ex + x_offset + tempMapXOfs,
+	          y = e->ey + y_offset;
+	const unsigned int index = e->egr[e->enemycycle - 1] + sprite_offset;
 
-	if (enemy[i].filter != 0)
-		blit_sprite2_filter(surface, x, y, *enemy[i].sprite2s, index, enemy[i].filter);
+	if (e->filter != 0)
+		blit_sprite2_filter(surface, x, y, *e->sprite2s, index, e->filter);
 	else
-		blit_sprite2(surface, x, y, *enemy[i].sprite2s, index);
+		blit_sprite2(surface, x, y, *e->sprite2s, index);
 }
 
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
@@ -163,19 +163,19 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				{
 					if (ei->ey > -13)
 					{
-						blit_enemy(VGAScreen, i, -6, -7, 0);
-						blit_enemy(VGAScreen, i,  6, -7, 1);
+						blit_enemy(VGAScreen, ei, -6, -7, 0);
+						blit_enemy(VGAScreen, ei,  6, -7, 1);
 					}
 					if (ei->ey > -26 && ei->ey < 182)
 					{
-						blit_enemy(VGAScreen, i, -6,  7, 19);
-						blit_enemy(VGAScreen, i,  6,  7, 20);
+						blit_enemy(VGAScreen, ei, -6,  7, 19);
+						blit_enemy(VGAScreen, ei,  6,  7, 20);
 					}
 				}
 				else
 				{
 					if (ei->ey > -13)
-						blit_enemy(VGAScreen, i, 0, 0, 0);
+						blit_enemy(VGAScreen, ei, 0, 0, 0);
 				}
 
 				ei->filter = 0;
@@ -552,12 +552,6 @@ draw_enemy_end:
 	player[0].x += 25;
 }
 
-#if defined(__FGX__) && defined(FGX_SECT)
-void fgx_sect(int k);  /* SCRATCH: fgx_trace.c */
-#define FGX_SECT_MARK(k) fgx_sect(k)
-#else
-#define FGX_SECT_MARK(k) do { } while (0)
-#endif
 #ifdef __FGX__
 /* The first enemy slot from i on that holds a live enemy (enemyAvail 0), or
  * 100 if none does: a byte scan through [dp],Y, as libc's memchr does, but
@@ -1504,7 +1498,6 @@ level_loop:
 	/* use game_screen for all the generic drawing functions */
 	VGAScreen = game_screen;
 
-FGX_SECT_MARK(0);
 	/*---------------------------EVENTS-------------------------*/
 	while (eventRec[eventLoc-1].eventtime <= curLoc && eventLoc <= maxEvent)
 		JE_eventSystem();
@@ -1685,7 +1678,6 @@ FGX_SECT_MARK(0);
 	}
 
 	/* Player Shot Images */
-FGX_SECT_MARK(1);
 	TRACE(trace_ev("STAGE pshots"));
 #ifdef __FGX__
 	fgx_live_dirty = true;  /* enemies have come and gone since the last pass */
@@ -2047,7 +2039,6 @@ draw_player_shot_loop_end:
 		player[i].last_y_shot_move = player[i].y;
 	}
 	
-FGX_SECT_MARK(2);
 	/*=================================*/
 	/*=======Collisions Detection======*/
 	/*=================================*/
@@ -2059,7 +2050,6 @@ FGX_SECT_MARK(2);
 	TRACE(trace_ev("STAGE player"));
 	if (firstGameOver)
 		JE_mainGamePlayerFunctions();      /*--------PLAYER DRAW+MOVEMENT---------*/
-FGX_SECT_MARK(3);
 	TRACE(trace_ev("STAGE eshots"));
 
 	if (!endLevel)
@@ -2189,7 +2179,6 @@ FGX_SECT_MARK(3);
 		}
 	}
 
-FGX_SECT_MARK(4);
 	/*-------------------------- Sequenced Explosions -------------------------*/
 	enemyStillExploding = false;
 	for (int i = 0; i < MAX_REPEATING_EXPLOSIONS; i++)
@@ -2280,7 +2269,6 @@ FGX_SECT_MARK(4);
 	}
 #endif
 
-FGX_SECT_MARK(5);
 	if (!portConfigChange)
 		portConfigDone = true;
 
@@ -2627,7 +2615,6 @@ FGX_SECT_MARK(5);
 #endif
 
 	/** Test **/
-FGX_SECT_MARK(6);
 	JE_drawSP();
 
 	/*Filtration*/
@@ -2645,7 +2632,6 @@ FGX_SECT_MARK(6);
 
 	if (!playerEndLevel && !skipStarShowVGA)
 	{
-FGX_SECT_MARK(7);
 #if defined(__FGX__) && defined(TYR_CARD)
 		fgx_card_frame();  /* Phase 0 C: the tick's sprites to the card */
 #endif
@@ -3543,6 +3529,9 @@ new_game:
 			bufLoc++;
 		}
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_map(0, mapBuf, 14, 300, ref[0]);
+#endif
 
 	fileReadU8Array(&levelFile, mapBuf, 14 * 600);
 	bufLoc = 0;              /* MAP NUMBER 2 */
@@ -3554,6 +3543,9 @@ new_game:
 			bufLoc++;
 		}
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_map(1, mapBuf, 14, 600, ref[1]);
+#endif
 
 	fileReadU8Array(&levelFile, mapBuf, 15 * 600);
 	bufLoc = 0;              /* MAP NUMBER 3 */
@@ -3565,6 +3557,9 @@ new_game:
 			bufLoc++;
 		}
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_map(2, mapBuf, 15, 600, ref[2]);
+#endif
 
 	if (levelFile.error)
 	{
@@ -3579,6 +3574,9 @@ new_game:
 	Then, we'll automatically add S2Ofs to get the exact offset location into
 	the shape table! This makes it VERY FAST! */
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_level();
+#endif
 	TRACE(trace_dump_level());
 	/*debuginfo('Map file done.');*/
 	/* End of find loop for LEVEL??.DAT */

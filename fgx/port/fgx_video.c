@@ -101,6 +101,9 @@ void JE_clr256(SDL_Surface *screen)
 void JE_showVGA(void)
 {
 	TRACE_CTL(trace_frame(0));
+#ifdef TYR_CARD
+	fgx_card_showvga();
+#endif
 	scale_and_render_screen(VGAScreen);
 	present_screen();
 }

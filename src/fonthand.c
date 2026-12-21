@@ -17,6 +17,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "fonthand.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "keyboard.h"
 #include "nortsong.h"
@@ -63,12 +66,17 @@ JE_shortint warningColChange;
 
 void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int font)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	const int defaultBrightness = -3;
 
 	int bright = 0;
+
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (fgx_card_replay(screen, x, y, s, font))
+		return;
+#endif
 
 	for (int i = 0; s[i] != '\0'; ++i)
 	{
@@ -95,6 +103,9 @@ void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 			break;
 		}
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_record();
+#endif
 }
 
 int JE_fontCenter(const char *s, unsigned int font)
@@ -121,7 +132,7 @@ int JE_textWidth(const char *s, unsigned int font)
 
 void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness, unsigned int shadetype)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	switch (shadetype)
@@ -131,6 +142,10 @@ void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned in
 			JE_outText(screen, x, y, s, colorbank, brightness);
 			break;
 		case FULL_SHADE:
+#if defined(__FGX__) && defined(TYR_CARD)
+			if (fgx_card_text(screen, x, y, s, colorbank, brightness))
+				break;
+#endif
 			JE_outText(screen, x-1, y, s, 0, -1);
 			JE_outText(screen, x+1, y, s, 0, -1);
 			JE_outText(screen, x, y-1, s, 0, -1);
@@ -148,7 +163,7 @@ void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned in
 
 void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	int bright = 0;
@@ -184,7 +199,7 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -206,7 +221,7 @@ void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, int brightness, unsigned int font, JE_boolean shadow)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	int bright = 0;
@@ -241,7 +256,7 @@ void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, unsigned int brightness, unsigned int font)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_NODRAW) && !defined(TYR_CARD)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 	int bright = 0;

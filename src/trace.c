@@ -7,6 +7,7 @@
 #include "varz.h"
 #include "backgrnd.h"
 #include "video.h"
+#include "palette.h"
 #include "editship.h"
 #include "episodes.h"
 #include "opentyr.h"
@@ -198,10 +199,49 @@ void trace_sheet_loaded(const void *data, char which)
 	trace_ev("LOAD sheet %d gen %d file %c", id, id >= 0 ? sheetgen[id] : 0, which);
 }
 
+/* TYR_FRAMES=path: every in-game tick's 320x200 picture, as showNormal is
+ * about to make it, after its 256 RGB colours. */
+static void dump_picture(void)
+{
+	static FILE *pf;
+	static int asked;
+	if (!asked)
+	{
+		const char *p = getenv("TYR_FRAMES");
+		asked = 1;
+		if (p)
+			pf = fopen(p, "wb");
+	}
+	if (!pf)
+		return;
+	for (int i = 0; i < 256; i++)
+	{
+		Uint8 c[3];
+		SDL_GetRGB(rgb_palette[i], main_window_tex_format, &c[0], &c[1], &c[2]);
+		fwrite(c, 1, 3, pf);
+	}
+	for (int y = 0; y < 200; y++)
+	{
+		const Uint8 *seg = (Uint8 *)VGAScreenSeg->pixels + y * VGAScreenSeg->pitch;
+		const Uint8 *play = (Uint8 *)game_screen->pixels + y * game_screen->pitch + 24;
+		if (y < 184)
+		{
+			fwrite(play, 1, 264, pf);
+			fwrite(seg + 264, 1, 56, pf);
+		}
+		else
+			fwrite(seg, 1, 320, pf);
+	}
+	fflush(pf);
+}
+
 void trace_frame(int ingame)
 {
 	if (ingame)
+	{
 		state_tick_log();
+		dump_picture();
+	}
 	if (tf)
 		fprintf(tf, "F %lu %d %lu\n", frameno, ingame, vclock);
 	frameno++;
