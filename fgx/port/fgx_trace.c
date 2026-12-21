@@ -23,6 +23,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 long ticks();
 
@@ -33,7 +34,7 @@ int trace_autodemo = 1;
 static Uint16 *rec;               /* bit 15: in-game; 0..14: lines since last */
 static unsigned nrec, nlost;
 static long last;
-static unsigned long frameno;
+static unsigned long frameno, frameno_ingame;
 
 /* ---- the scanline clock (gxbench.c) ---- */
 
@@ -266,11 +267,126 @@ static void card_write(void)
 }
 #endif
 
+/* ---- TYR_PROF=1: where the CPU is, 60 times a second ----
+ *
+ * The IIgs takes a VBL interrupt every frame.  From the first in-game tick to
+ * the demo's end the firmware's interrupt vector ($E10010, which FGX's kernel
+ * has patched with its own JML) goes through a stub that notes the address
+ * interrupted and jumps on to where the vector went.  A demo does not wait
+ * for the blank, so the samples fall anywhere in a tick.  What runs with
+ * interrupts off is charged to where it turns them on again.
+ *
+ * /root/tyr_prof.bin, 16-bit little-endian words: the count n, the IIgs frames
+ * it took (low, high), 0, then n offsets, then n banks (in the low byte).
+ * fgx/harness/hwprof.py reads it.
+ *
+ * The program must put the vector back before it exits: ^C is ignored
+ * meanwhile, and a kill -9 leaves the machine to be restarted. */
+#include <signal.h>
+#define PROF_ROOM 0xFFF0U          /* bytes: a bank of its own from malloc */
+extern char *__asm_p0;
+extern int __asm_w0, __asm_w1;
+static Uint8 *prof_stub, *prof_pc, *prof_bank;
+#define prof_old0 (((int *)prof_stub)[28])  /* the vector's four bytes */
+#define prof_old1 (((int *)prof_stub)[29])
+#define prof_t0   (((long *)prof_stub)[15])
+static bool prof_on;
+
+static Uint8 *prof_long(Uint8 *q, int op, const Uint8 *at)
+{
+	unsigned long a = (unsigned long)at;
+
+	*q++ = op;
+	*q++ = (Uint8)a;
+	*q++ = (Uint8)(a >> 8);
+	*q++ = (Uint8)(a >> 16);
+	return q;
+}
+
+static void prof_vector(int w0, int w1)
+{
+	__asm_w0 = w0;
+	__asm_w1 = w1;
+	__asm("PHP", "SEI", "LDA __asm_w0", "STAL $E10010", "LDA __asm_w1", "STAL $E10012", "PLP");
+}
+
+static void prof_start(void)
+{
+	Uint8 *q, *skip;
+	unsigned long a;
+
+	prof_stub = malloc(64);            /* 0: the index, 2: its end, 4: code */
+	prof_pc = malloc(PROF_ROOM);
+	prof_bank = malloc(PROF_ROOM);
+	if (prof_stub == NULL || prof_pc == NULL || prof_bank == NULL)
+		return;
+	memset(prof_stub, 0, 64);
+	prof_stub[2] = PROF_ROOM & 0xFF;
+	prof_stub[3] = PROF_ROOM >> 8;
+	__asm("LDAL $E10010", "STA __asm_w0", "LDAL $E10012", "STA __asm_w1");
+	prof_old0 = __asm_w0;
+	prof_old1 = __asm_w1;
+	/* No immediate operands: the widths on entry are not known.  The
+	 * firmware's V flag goes through untouched (the kernel tells BRK by it). */
+	q = prof_stub + 4;
+	*q++ = 0x08;                       /* PHP */
+	*q++ = 0xC2; *q++ = 0x30;          /* REP #$30 */
+	*q++ = 0x48; *q++ = 0xDA;          /* PHA; PHX */
+	q = prof_long(q, 0xAF, prof_stub);     /* LDAL index */
+	q = prof_long(q, 0xCF, prof_stub + 2); /* CMPL end */
+	*q++ = 0xB0; skip = q++;           /* BCS skip */
+	*q++ = 0xAA; *q++ = 0x1A; *q++ = 0x1A; /* TAX; INC; INC */
+	q = prof_long(q, 0x8F, prof_stub);     /* STAL index */
+	*q++ = 0xA3; *q++ = 7;             /* LDA 7,S: the PC */
+	q = prof_long(q, 0x9F, prof_pc);       /* STAL prof_pc,X */
+	*q++ = 0xA3; *q++ = 9;             /* LDA 9,S: its bank */
+	q = prof_long(q, 0x9F, prof_bank);     /* STAL prof_bank,X */
+	*skip = (Uint8)(q - skip - 1);
+	*q++ = 0xFA; *q++ = 0x68; *q++ = 0x28; /* PLX; PLA; PLP */
+	*q++ = (Uint8)prof_old0;           /* JML, as the vector had it */
+	*q++ = (Uint8)((unsigned)prof_old0 >> 8);
+	*q++ = (Uint8)prof_old1;
+	*q++ = (Uint8)((unsigned)prof_old1 >> 8);
+	signal(SIGINT, SIG_IGN);
+	a = (unsigned long)(prof_stub + 4);
+	prof_t0 = ticks();
+	prof_vector((int)(((unsigned)a << 8) | 0x5C), (int)(unsigned)(a >> 8));
+	prof_on = true;
+}
+
+static void prof_stop(void)
+{
+	Uint16 head[4];
+	long t;
+	unsigned n;
+	FILE *f;
+
+	if (!prof_on)
+		return;
+	prof_vector(prof_old0, prof_old1);
+	prof_on = false;
+	t = ticks() - prof_t0;
+	n = *(Uint16 *)prof_stub;
+	head[0] = n / 2;
+	head[1] = (Uint16)t;
+	head[2] = (Uint16)(t >> 16);
+	head[3] = 0;
+	f = fopen("/root/tyr_prof.bin", "wb");
+	if (f == NULL)
+		return;
+	fwrite(head, 2, 4, f);
+	fwrite(prof_pc, 2, n / 2, f);
+	fwrite(prof_bank, 2, n / 2, f);
+	fclose(f);
+}
+
 void trace_frame(int ingame)
 {
 	long now = lclock();
 	long d = now - last;
 
+	if (ingame && frameno_ingame++ == 0 && getenv("TYR_PROF"))
+		prof_start();
 	if (ingame)
 		state_tick_log();
 #ifdef TYR_CARD
@@ -293,6 +409,7 @@ int trace_demo_number(void) { return trace_autodemo; }
 
 void trace_demo_ended(void)
 {
+	prof_stop();
 	state_close();
 	FILE *f;
 	unsigned i, ticks_n = 0;
