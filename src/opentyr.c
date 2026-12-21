@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "opentyr.h"
 
 #include "config.h"
@@ -139,6 +140,43 @@ void setupMenu(void)
 		const MenuItem items[6];
 	} Menu;
 
+#ifdef __FGX__
+	/* fcc has no designated initializers yet (fgx PHASE0-AB B-12): positional,
+	   in MenuId order */
+	static const Menu menus[] = {
+		{ NULL, { { -1 } } },
+		{
+			"Setup",
+			{
+				{ MENU_ITEM_GRAPHICS, "Graphics...", "Change the graphics settings." },
+				{ MENU_ITEM_SOUND, "Sound...", "Change the sound settings." },
+				{ MENU_ITEM_JUKEBOX, "Jukebox", "Listen to the music of Tyrian." },
+				// { MENU_ITEM_DESTRUCT, "Destruct", "Play a bonus mini-game." },
+				{ MENU_ITEM_DONE, "Done", "Return to the main menu." },
+				{ -1 }
+			},
+		},
+		{
+			"Graphics",
+			{
+				{ MENU_ITEM_DISPLAY, "Display:", "Change the display mode.", getDisplayPickerItemsCount, getDisplayPickerItem },
+				{ MENU_ITEM_SCALER, "Scaler:", "Change the pixel art scaling algorithm.", getScalerPickerItemsCount, getScalerPickerItem },
+				{ MENU_ITEM_SCALING_MODE, "Scaling Mode:", "Change the scaling mode.", getScalingModePickerItemsCount, getScalingModePickerItem },
+				{ MENU_ITEM_DONE, "Done", "Return to the previous menu." },
+				{ -1 }
+			},
+		},
+		{
+			"Sound",
+			{
+				{ MENU_ITEM_MUSIC_VOLUME, "Music Volume", "Change volume with the left/right arrow keys." },
+				{ MENU_ITEM_SOUND_VOLUME, "Sound Volume", "Change volume with the left/right arrow keys." },
+				{ MENU_ITEM_DONE, "Done", "Return to the previous menu." },
+				{ -1 }
+			},
+		},
+	};
+#else
 	static const Menu menus[] = {
 		[MENU_SETUP] = {
 			.header = "Setup",
@@ -171,6 +209,7 @@ void setupMenu(void)
 			},
 		},
 	};
+#endif
 
 	char buffer[100];
 
@@ -750,6 +789,10 @@ void setupMenu(void)
 
 int main(int argc, char *argv[])
 {
+	TRACE_CTL(trace_init());
+#ifdef __FGX__
+	fgx_far_init();
+#endif
 #ifndef NDEBUG
 	SDL_LogSetPriority(SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_DEBUG);
 #endif

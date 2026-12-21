@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "nortsong.h"
 
 #include "file.h"
@@ -217,6 +218,7 @@ void loadSndFile(bool xmas)
 
 void JE_playSampleNum(JE_byte samplenum)
 {
+	TRACE(trace_ev("SFX %d", samplenum));
 	multiSamplePlay(soundSamples[samplenum-1], soundSampleCount[samplenum-1], 0, fxPlayVol);
 }
 

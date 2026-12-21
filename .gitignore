@@ -34,3 +34,9 @@ tyrian.sav
 
 # Release build scripts output (make_macos.sh, make_linux.sh)
 /build/
+
+# FGX trace build output, and the scripts' caches
+/obj-trace/
+/opentyrian-trace
+__pycache__/
+.DS_Store

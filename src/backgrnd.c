@@ -16,6 +16,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
+#include "varz.h"
 #include "backgrnd.h"
 
 #include "config.h"
@@ -44,6 +46,10 @@ JE_byte     smoothie_data[9]; /* [1..9] */
 
 void JE_darkenBackground(JE_word neat)  /* wild detail level */
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX JE_darkenBackground"));
 	Uint8 *s = VGAScreen->pixels; /* screen pointer, 8-bit specific */
 	int x, y;
 	
@@ -67,6 +73,9 @@ void JE_darkenBackground(JE_word neat)  /* wild detail level */
 // wavey smoothies.
 static void blitBackground1Row(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, Uint8 **map)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -115,6 +124,9 @@ static void blitBackground1Row(SDL_Surface *dst, int_fast16_t x, int_fast16_t y,
 // wavey smoothies.
 static void blitBackgroundRow(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, Uint8 **map)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -195,6 +207,9 @@ static void blitBackgroundRow(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, 
 // wavey smoothies.
 static void blitBackgroundRowBlend(SDL_Surface *dst, int_fast16_t x, int_fast16_t y, Uint8 **map)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	assert(x >= 0 && x < 24);
 	assert(y >= -28 && y < vga_height);
 
@@ -283,6 +298,7 @@ static void blitBackgroundRowBlend(SDL_Surface *dst, int_fast16_t x, int_fast16_
 
 void draw_background_1(SDL_Surface *surface)
 {
+	TRACE({ long i = ((Uint8 **)mapYPos + mapXbpPos - 12) - &megaData1.mainmap[0][0]; trace_ev("BG 1 x %d y %d row %ld col %ld", (int)mapXPos, (int)backPos, i / 14, i % 14); });
 	assert(surface->w == vga_width &&
 	       surface->h >= vga_height &&
 	       surface->format->BitsPerPixel == 8);
@@ -299,6 +315,7 @@ void draw_background_1(SDL_Surface *surface)
 
 void draw_background_2(SDL_Surface *surface)
 {
+	TRACE({ long i = ((Uint8 **)mapY2Pos + (smoothies[1] ? mapXbpPos : mapX2bpPos) - 12) - &megaData2.mainmap[0][0]; trace_ev("BG 2 x %d y %d row %ld col %ld on %d", (int)(smoothies[1] ? mapXPos : mapX2Pos), (int)backPos2, i / 14, i % 14, background2 != 0); });
 	assert(surface->w == vga_width &&
 	       surface->h >= vga_height &&
 	       surface->format->BitsPerPixel == 8);
@@ -339,6 +356,7 @@ void draw_background_2(SDL_Surface *surface)
 
 void draw_background_2_blend(SDL_Surface *surface)
 {
+	TRACE({ long i = ((Uint8 **)mapY2Pos + mapX2bpPos - 12) - &megaData2.mainmap[0][0]; trace_ev("BG 2blend x %d y %d row %ld col %ld", (int)mapX2Pos, (int)backPos2, i / 14, i % 14); });
 	assert(surface->w == vga_width &&
 	       surface->h >= vga_height &&
 	       surface->format->BitsPerPixel == 8);
@@ -373,6 +391,7 @@ void draw_background_2_blend(SDL_Surface *surface)
 
 void draw_background_3(SDL_Surface *surface)
 {
+	TRACE({ long i = ((Uint8 **)mapY3Pos + mapX3bpPos - 12) - &megaData3.mainmap[0][0]; trace_ev("BG 3 x %d y %d row %ld col %ld", (int)mapX3Pos, (int)backPos3, i / 15, i % 15); });
 	assert(surface->w == vga_width &&
 	       surface->h >= vga_height &&
 	       surface->format->BitsPerPixel == 8);
@@ -399,6 +418,9 @@ void draw_background_3(SDL_Surface *surface)
 
 static void filterScreenHue(SDL_Surface *screen, Uint8 hue)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	Uint8 *screen_pixels = screen->pixels;
 	int screen_pitch = screen->pitch;
 
@@ -426,6 +448,9 @@ static void filterScreenHue(SDL_Surface *screen, Uint8 hue)
 
 static void filterScreenValue(SDL_Surface *screen, Sint8 brightness)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	Uint8 *screen_pixels = screen->pixels;
 	int screen_pitch = screen->pitch;
 
@@ -558,6 +583,7 @@ static void filterScreenValue(SDL_Surface *screen, Sint8 brightness)
 
 void JE_filterScreen(JE_shortint col, JE_shortint brightness)
 {
+	TRACE(trace_ev("FX JE_filterScreen %d %d", col, brightness));
 	assert(VGAScreen->w == vga_width &&
 	       VGAScreen->h >= vga_height &&
 	       VGAScreen->format->BitsPerPixel == 8);
@@ -592,6 +618,10 @@ void JE_checkSmoothies(void)
 
 void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX lava_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -670,6 +700,10 @@ void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 
 void water_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX water_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -761,6 +795,10 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX iced_blur_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -806,6 +844,10 @@ void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 
 void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX blur_filter"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -854,6 +896,10 @@ void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 // Smoothie #6
 void showHeadlight(SDL_Surface *dst, SDL_Surface *src, Sint16 playerX, Sint16 playerY)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX showHeadlight"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -989,6 +1035,10 @@ void showHeadlight(SDL_Surface *dst, SDL_Surface *src, Sint16 playerX, Sint16 pl
 // Smoothie #9
 void showFlipped(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_ev("FX showFlipped"));
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -1017,6 +1067,9 @@ void showFlipped(SDL_Surface *dst, SDL_Surface *src)
 // Not smoothie #6 xor #9
 void showNormal(SDL_Surface *dst, SDL_Surface *src)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	assert(src->w == vga_width &&
 	       src->h >= vga_height &&
 	       src->format->BitsPerPixel == 8);
@@ -1056,15 +1109,96 @@ void initialize_starfield(void)
 	}
 }
 
+#ifdef __FGX__
+extern char *__asm_p0;
+extern int __asm_w0, __asm_w1;
+
+/* update_and_draw_starfield's moves: for each star, position += (speed +
+ * move) * pitch, mod 2^16.  pitch is 320 here (VGAScreen); any other pitch
+ * takes the C.  Fields at fcc's offsets (color 0, position 2, speed 4; 6
+ * bytes), checked on the first call; reached through [_fcc_fpr0],Y. */
+static void fgx_starfield_move(int pitch, int move)
+{
+	static bool checked = false;
+
+	if (!checked)
+	{
+		const char *e = (const char *)&starfield_stars[0];
+
+		if (sizeof(StarfieldStar) != 6 ||
+		    (const char *)&starfield_stars[0].position - e != 2 ||
+		    (const char *)&starfield_stars[0].speed - e != 4 ||
+		    sizeof(starfield_stars[0].speed) != 2)
+		{
+			fprintf(stderr, "tyrian: StarfieldStar is not laid out as fgx_starfield_move expects\n");
+			exit(1);
+		}
+		checked = true;
+	}
+	if (pitch != 320)
+	{
+		for (int i = MAX_STARS-1; i >= 0; --i)
+			starfield_stars[i].position += (starfield_stars[i].speed + move) * pitch;
+		return;
+	}
+	__asm_p0 = (char *)&starfield_stars[0];
+	__asm_w0 = move;
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDY #598",                /* the last star's speed: 99 * 6 + 4 */
+	    "@sf_lp",
+	    "LDA [_fcc_fpr0],Y",
+	    "CLC",
+	    "ADC __asm_w0",            /* speed + move */
+	    "ASL",
+	    "ASL",
+	    "ASL",
+	    "ASL",
+	    "ASL",
+	    "ASL",
+	    "STA _fcc_fpr1",           /* (speed + move) * 64 */
+	    "ASL",
+	    "ASL",
+	    "CLC",
+	    "ADC _fcc_fpr1",           /* * 320 */
+	    "DEY",
+	    "DEY",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",       /* position += */
+	    "TYA",
+	    "SEC",
+	    "SBC #4",                  /* the previous star's speed */
+	    "TAY",
+	    "BPL @sf_lp"
+	);
+}
+#endif
+
 void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 {
+	TRACE(trace_ev("FX update_and_draw_starfield"));
 	Uint8* p = (Uint8*)surface->pixels;
 
+#ifdef __FGX__
+	/* The moves, in assembly (Phase 0 B.4): position += (speed +
+	 * move_speed) * pitch for every star, 16-bit as JE_word wraps. */
+	fgx_starfield_move(surface->pitch, move_speed);
+#ifdef TYR_NODRAW
+	(void)p;
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+#endif
 	for (int i = MAX_STARS-1; i >= 0; --i)
 	{
 		StarfieldStar* star = &starfield_stars[i];
 
+#ifndef __FGX__
 		star->position += (star->speed + move_speed) * surface->pitch;
+#endif
 
 		if (star->position < 177 * surface->pitch)
 		{

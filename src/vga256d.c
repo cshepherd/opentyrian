@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "vga256d.h"
 
 #include "opentyr.h"
@@ -27,6 +28,7 @@
 
 void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
+	TRACE(trace_spr("pix", surface, -1, 0, x, y, 1, 1, c));
 	/* Bad things happen if we don't clip */
 	if (x <  surface->pitch && y <  surface->h)
 	{
@@ -37,6 +39,7 @@ void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 
 void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 {
+	TRACE(trace_spr("pix3", surface, -1, 0, x-1, y-1, 3, 3, c));
 	/* Originally implemented as several direct accesses */
 	JE_pix(surface, x, y, c);
 	JE_pix(surface, x - 1, y, c);
@@ -47,6 +50,7 @@ void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 
 void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1, y1, x2, y2, color */
 {
+	TRACE(trace_spr("rect", surface, -1, 0, a, b, c-a+1, d-b+1, e));
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{
@@ -79,12 +83,14 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1
 
 void fill_rectangle_xy(SDL_Surface *surface, int x, int y, int x2, int y2, Uint8 color)
 {
+	TRACE(trace_spr("fill", surface, -1, 0, x, y, x2-x+1, y2-y+1, color));
 	SDL_Rect rect = { x, y, x2 - x + 1, y2 - y + 1 };
 	SDL_FillRect(surface, &rect, color);
 }
 
 void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
 {
+	TRACE(trace_spr("shade", surface, -1, 0, a, b, c-a+1, d-b+1, 0));
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{
@@ -109,6 +115,7 @@ void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2
 
 void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
 {
+	TRACE(trace_spr("bright", surface, -1, 0, a, b, c-a+1, d-b+1, 0));
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{
@@ -144,6 +151,7 @@ void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x
 
 void draw_segmented_gauge(SDL_Surface *surface, int x, int y, Uint8 color, uint segment_width, uint segment_height, uint segment_value, uint value)
 {
+	TRACE(trace_spr("gauge", surface, -1, 0, x, y, (int)(segment_width*(value?value:1)), (int)segment_height, color));
 	assert(segment_width > 0 && segment_height > 0);
 
 	const uint segments = value / segment_value,

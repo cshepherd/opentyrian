@@ -143,27 +143,47 @@ struct JE_MegaDataType1
 	/*JE_DanCShape filler;*/
 };
 
+#ifdef __FGX__
+/* FGX: a program's globals share one 64 KB bank, so each map's tile shapes
+ * live apart from its map (fgx/port/fgx_far.c); megaData2.shapes[x] reads
+ * the same either way. */
+struct JE_MegaShape
+{
+	JE_byte nothing[3];
+	JE_byte fill;
+	JE_DanCShape sh;
+};
+#endif
+
 struct JE_MegaDataType2
 {
 	JE_MapType2 mainmap;
+#ifdef __FGX__
+	struct JE_MegaShape *shapes; /* [0..70] */
+#else
 	struct
 	{
 		JE_byte nothing[3]; /* [1..3] */
 		JE_byte fill;
 		JE_DanCShape sh;
 	} shapes[71]; /* [0..70] */
+#endif
 	JE_byte tempdat2;
 };
 
 struct JE_MegaDataType3
 {
 	JE_MapType3 mainmap;
+#ifdef __FGX__
+	struct JE_MegaShape *shapes; /* [0..69] */
+#else
 	struct
 	{
 		JE_byte nothing[3]; /* [1..3] */
 		JE_byte fill;
 		JE_DanCShape sh;
 	} shapes[70]; /* [0..69] */
+#endif
 	JE_byte tempdat3;
 };
 

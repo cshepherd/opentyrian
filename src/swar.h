@@ -40,7 +40,22 @@
 // Replicate a value into all lanes.
 #define SWAR8(x) ((Swar8)((uint8_t)(x) * (Swar8)((Swar8)~(Swar8)0 / 0xFFU)))
 
-#if SWAR8_LANES != 1
+#if SWAR8_LANES != 1 && defined(__FGX__)
+
+/* FGX: the 65816 has no alignment rule, and fcc's memcpy is a libc call --
+ * one per lane group was 13% of a demo frame.  A direct load/store is the
+ * same bytes in the same order (little-endian). */
+static inline Swar8 swar8Read(const uint8_t *src)
+{
+	return *(const Swar8 *)src;
+}
+
+static inline void swar8Write(uint8_t *dst, Swar8 values)
+{
+	*(Swar8 *)dst = values;
+}
+
+#elif SWAR8_LANES != 1
 
 static inline Swar8 swar8Read(const uint8_t *src)
 {

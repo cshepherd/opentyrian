@@ -16,6 +16,7 @@
 * along with this program; if not, write to the Free Software
 * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
+#include "trace.h"
 #include "demo.h"
 
 #include "config.h"
@@ -45,6 +46,7 @@ void beginPlayDemo(void)
 {
 	assert(demoFile.f == NULL);
 
+	TRACE_CTL(if (trace_autodemo) demoNum = trace_autodemo - 1);
 	if (++demoNum > 5)
 		demoNum = 1;
 
@@ -137,10 +139,10 @@ bool playDemoKeys(void)
 	if (demoKeys & (1 << KEY_SETTING_RIGHT))
 		player[0].x += CURRENT_KEY_SPEED;
 
-	button[0] = (bool)(demoKeys & (1 << KEY_SETTING_FIRE));
-	button[3] = (bool)(demoKeys & (1 << KEY_SETTING_CHANGE_FIRE));
-	button[1] = (bool)(demoKeys & (1 << KEY_SETTING_LEFT_SIDEKICK));
-	button[2] = (bool)(demoKeys & (1 << KEY_SETTING_RIGHT_SIDEKICK));
+	button[0] = (demoKeys & (1 << KEY_SETTING_FIRE)) != 0;
+	button[3] = (demoKeys & (1 << KEY_SETTING_CHANGE_FIRE)) != 0;
+	button[1] = (demoKeys & (1 << KEY_SETTING_LEFT_SIDEKICK)) != 0;
+	button[2] = (demoKeys & (1 << KEY_SETTING_RIGHT_SIDEKICK)) != 0;
 
 	return true;
 }
@@ -148,6 +150,7 @@ bool playDemoKeys(void)
 void endPlayDemo(void)
 {
 	fileClose(&demoFile);
+	TRACE_CTL(trace_demo_ended());
 }
 
 void beginRecordDemo(void)

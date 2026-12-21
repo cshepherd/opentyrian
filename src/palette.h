@@ -23,7 +23,11 @@
 
 typedef SDL_Color Palette[256];
 
-extern Palette palettes[];
+#ifdef __FGX__
+extern Palette *palettes;   /* [23]: fgx/port/fgx_far.c's, off the data bank */
+#else
+extern Palette palettes[23];
+#endif
 extern size_t palettesCount;
 
 extern Uint32 rgb_palette[256], yuv_palette[256];

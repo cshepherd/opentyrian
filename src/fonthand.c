@@ -63,6 +63,9 @@ JE_shortint warningColChange;
 
 void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int font)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	const int defaultBrightness = -3;
 
 	int bright = 0;
@@ -118,6 +121,9 @@ int JE_textWidth(const char *s, unsigned int font)
 
 void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness, unsigned int shadetype)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	switch (shadetype)
 	{
 		case PART_SHADE:
@@ -142,6 +148,9 @@ void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned in
 
 void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -175,6 +184,9 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	for (int i = 0; s[i] != '\0'; ++i)
 	{
 		int sprite_id = fontMap[(unsigned char)s[i]];
@@ -194,6 +206,9 @@ void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, int brightness, unsigned int font, JE_boolean shadow)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -226,6 +241,9 @@ void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, unsigned int brightness, unsigned int font)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)

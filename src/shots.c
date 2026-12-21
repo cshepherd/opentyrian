@@ -308,6 +308,405 @@ bool player_shot_move_and_draw(
 	return true;
 }
 
+#ifdef __FGX__
+/* player_shot_move_and_draw for an ordinary shot, its move in assembly
+ * (Phase 0 B.4, the shot-path experiment).  fgx_player_shot_step(z):
+ *   2  not one this does (the Zinglon, or a player number not 1 or 2): call
+ *      player_shot_move_and_draw, nothing done yet;
+ *   0  the shot left the screen (shotAvail cleared), as the C returns false;
+ *   1  moved, and drawn as the C draws it, its outputs in fgx_ps_*.
+ * The assembly does what the C does from `shotAvail[shot_id]--' to the
+ * sprite frame, in the same 16-bit arithmetic, except two calls and a rare
+ * branch, which it leaves to C after it: the trail's JE_setupExplosion (its
+ * arguments taken where the C takes them, before the aim can move shotXM),
+ * and the aim's correction when aimDelay runs out (only shotXM/shotYM and
+ * aimDelay, which nothing after reads but the next tick).  playerShotData is
+ * far: _fcc_fpr0 points at the shot, [dp],Y reads it; the field offsets are
+ * fcc's layout, checked on the first call. */
+extern char *__asm_p0;
+extern int __asm_w0;
+
+int fgx_ps_x, fgx_ps_y;
+JE_integer fgx_ps_damage;
+JE_byte fgx_ps_filter, fgx_ps_chain, fgx_ps_pnum;
+bool fgx_ps_special;
+JE_word fgx_ps_rw, fgx_ps_rh;
+
+int fgx_so[8];     /* x, y, tmp_shotXM, sprite_frame, trail?, tx, ty, aim? */
+int fgx_sa[4];     /* player 1 dx, dy, player 2 dx, dy (delta_*_shot_move) */
+
+static void fgx_shot_check_layout(void)
+{
+	const PlayerShotDataType *p = &playerShotData[0];
+	const char *e = (const char *)p;
+
+	if (sizeof(PlayerShotDataType) != 42 ||
+	    (const char *)&p->shotY - e != 2 || (const char *)&p->shotXM - e != 4 ||
+	    (const char *)&p->shotYM - e != 6 || (const char *)&p->shotXC - e != 8 ||
+	    (const char *)&p->shotYC - e != 10 || (const char *)&p->shotComplicated - e != 12 ||
+	    (const char *)&p->shotDevX - e != 14 || (const char *)&p->shotDirX - e != 16 ||
+	    (const char *)&p->shotDevY - e != 18 || (const char *)&p->shotDirY - e != 20 ||
+	    (const char *)&p->shotCirSizeX - e != 22 || (const char *)&p->shotCirSizeY - e != 24 ||
+	    (const char *)&p->shotTrail - e != 26 || (const char *)&p->shotGr - e != 28 ||
+	    (const char *)&p->shotAni - e != 30 || (const char *)&p->shotAniMax - e != 32 ||
+	    (const char *)&p->playerNumber - e != 37 || (const char *)&p->aimAtEnemy - e != 38 ||
+	    (const char *)&p->aimDelay - e != 39 || sizeof(p->shotComplicated) != 1)
+	{
+		fprintf(stderr, "tyrian: PlayerShotDataType is not laid out as fgx_player_shot_step expects\n");
+		exit(1);
+	}
+}
+
+int fgx_player_shot_step(int shot_id)
+{
+	static bool checked = false;
+	PlayerShotDataType *const shot = &playerShotData[shot_id];
+
+	if (!checked)
+	{
+		fgx_shot_check_layout();
+		checked = true;
+	}
+	if (shot_id == MAX_PWEAPON - 1 || shot->playerNumber < 1 || shot->playerNumber > 2)
+		return 2;
+	fgx_sa[0] = player[0].delta_x_shot_move;
+	fgx_sa[1] = player[0].delta_y_shot_move;
+	fgx_sa[2] = player[1].delta_x_shot_move;
+	fgx_sa[3] = player[1].delta_y_shot_move;
+	__asm_p0 = (char *)shot;
+	__asm_w0 = shot_id;
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDX __asm_w0",
+	    "SEP #$20",
+	    "MX %10",
+	    "DEC shotAvail,X",         /* shotAvail[shot_id]-- */
+	    "REP #$20",
+	    "MX %00",
+	    "LDY #37",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",              /* playerNumber, 1 or 2 */
+	    "DEC",
+	    "ASL",
+	    "ASL",
+	    "TAX",
+	    "LDA fgx_sa,X",
+	    "STA _fcc_fpr1",           /* the player's delta_x_shot_move */
+	    "LDA fgx_sa+2,X",
+	    "STA _fcc_fpr1+2",         /* delta_y_shot_move */
+	    /* shotXM += shotXC; shotX += shotXM; tmp_shotXM = shotXM */
+	    "LDY #4",
+	    "LDA [_fcc_fpr0],Y",
+	    "LDY #8",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "LDY #4",
+	    "STA [_fcc_fpr0],Y",
+	    "STA fgx_so+4",
+	    "CLC",
+	    "ADC [_fcc_fpr0]",
+	    "STA [_fcc_fpr0]",
+	    /* if (shotXM > 100): 101 -> X += -101 + dx, Y += dy; else X += -120 + dx */
+	    "LDA fgx_so+4",
+	    "SEC",
+	    "SBC #101",
+	    "BVC @ps_v1",
+	    "EOR #$8000",
+	    "@ps_v1",
+	    "BMI @ps_xdone",
+	    "LDA fgx_so+4",
+	    "CMP #101",
+	    "BNE @ps_x120",
+	    "LDA [_fcc_fpr0]",
+	    "SEC",
+	    "SBC #101",
+	    "CLC",
+	    "ADC _fcc_fpr1",
+	    "STA [_fcc_fpr0]",
+	    "LDY #2",
+	    "LDA [_fcc_fpr0],Y",
+	    "CLC",
+	    "ADC _fcc_fpr1+2",
+	    "STA [_fcc_fpr0],Y",
+	    "BRA @ps_xdone",
+	    "@ps_x120",
+	    "LDA [_fcc_fpr0]",
+	    "SEC",
+	    "SBC #120",
+	    "CLC",
+	    "ADC _fcc_fpr1",
+	    "STA [_fcc_fpr0]",
+	    "@ps_xdone",
+	    /* shotYM += shotYC; shotY += shotYM; if (shotYM > 100) Y += -120 + dy */
+	    "LDY #6",
+	    "LDA [_fcc_fpr0],Y",
+	    "LDY #10",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "LDY #6",
+	    "STA [_fcc_fpr0],Y",
+	    "STA _fcc_fpr2",
+	    "LDY #2",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",
+	    "LDA _fcc_fpr2",
+	    "SEC",
+	    "SBC #101",
+	    "BVC @ps_v2",
+	    "EOR #$8000",
+	    "@ps_v2",
+	    "BMI @ps_ydone",
+	    "LDA [_fcc_fpr0],Y",
+	    "SEC",
+	    "SBC #120",
+	    "CLC",
+	    "ADC _fcc_fpr1+2",
+	    "STA [_fcc_fpr0],Y",
+	    "@ps_ydone",
+	    /* the circle: DevX += DirX; X += DevX; |DevX| == CirSizeX: DirX = -DirX; Y alike */
+	    "LDY #12",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",
+	    "BNE @ps_comp",
+	    "BRL @ps_cdone",
+	    "@ps_comp",
+	    "LDY #14",
+	    "LDA [_fcc_fpr0],Y",
+	    "LDY #16",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "LDY #14",
+	    "STA [_fcc_fpr0],Y",
+	    "STA _fcc_fpr2",
+	    "CLC",
+	    "ADC [_fcc_fpr0]",
+	    "STA [_fcc_fpr0]",
+	    "LDA _fcc_fpr2",
+	    "BPL @ps_ax",
+	    "EOR #$FFFF",
+	    "INC",
+	    "@ps_ax",
+	    "LDY #22",
+	    "CMP [_fcc_fpr0],Y",
+	    "BNE @ps_nx",
+	    "LDY #16",
+	    "LDA #0",
+	    "SEC",
+	    "SBC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",
+	    "@ps_nx",
+	    "LDY #18",
+	    "LDA [_fcc_fpr0],Y",
+	    "LDY #20",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "LDY #18",
+	    "STA [_fcc_fpr0],Y",
+	    "STA _fcc_fpr2",
+	    "LDY #2",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",
+	    "LDA _fcc_fpr2",
+	    "BPL @ps_ay",
+	    "EOR #$FFFF",
+	    "INC",
+	    "@ps_ay",
+	    "LDY #24",
+	    "CMP [_fcc_fpr0],Y",
+	    "BNE @ps_cdone",
+	    "LDY #20",
+	    "LDA #0",
+	    "SEC",
+	    "SBC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",
+	    "@ps_cdone",
+	    /* out: x, y; off screen (x < -34 || x > 290 || y < -15 || y > 190): gone */
+	    "LDA [_fcc_fpr0]",
+	    "STA fgx_so",
+	    "SEC",
+	    "SBC #$FFDE",               /* -34 */
+	    "BVC @ps_b1",
+	    "EOR #$8000",
+	    "@ps_b1",
+	    "BMI @ps_gone",
+	    "LDA #290",
+	    "SEC",
+	    "SBC fgx_so",
+	    "BVC @ps_b2",
+	    "EOR #$8000",
+	    "@ps_b2",
+	    "BMI @ps_gone",
+	    "LDY #2",
+	    "LDA [_fcc_fpr0],Y",
+	    "STA fgx_so+2",
+	    "SEC",
+	    "SBC #$FFF1",               /* -15 */
+	    "BVC @ps_b3",
+	    "EOR #$8000",
+	    "@ps_b3",
+	    "BMI @ps_gone",
+	    "LDA #190",
+	    "SEC",
+	    "SBC fgx_so+2",
+	    "BVC @ps_b4",
+	    "EOR #$8000",
+	    "@ps_b4",
+	    "BPL @ps_on",
+	    "@ps_gone",
+	    "LDX __asm_w0",
+	    "SEP #$20",
+	    "MX %10",
+	    "STZ shotAvail,X",         /* shotAvail[shot_id] = 0 */
+	    "REP #$20",
+	    "MX %00",
+	    "STZ __asm_w0",
+	    "BRL @ps_out",
+	    "@ps_on",
+	    /* the trail: its position now (98: less the move) */
+	    "STZ fgx_so+8",
+	    "LDY #26",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",
+	    "CMP #255",
+	    "BEQ @ps_nt",
+	    "INC fgx_so+8",
+	    "CMP #98",
+	    "BNE @ps_tp",
+	    "LDA fgx_so",
+	    "SEC",
+	    "LDY #4",
+	    "SBC [_fcc_fpr0],Y",
+	    "STA fgx_so+10",
+	    "LDA fgx_so+2",
+	    "SEC",
+	    "LDY #6",
+	    "SBC [_fcc_fpr0],Y",
+	    "STA fgx_so+12",
+	    "BRA @ps_nt",
+	    "@ps_tp",
+	    "LDA fgx_so",
+	    "STA fgx_so+10",
+	    "LDA fgx_so+2",
+	    "STA fgx_so+12",
+	    "@ps_nt",
+	    /* the aim: --aimDelay, C does the rest when it reaches 0 */
+	    "STZ fgx_so+14",
+	    "LDY #38",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",
+	    "BEQ @ps_na",
+	    "LDY #39",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA [_fcc_fpr0],Y",
+	    "DEC",
+	    "STA [_fcc_fpr0],Y",
+	    "REP #$20",
+	    "MX %00",
+	    "AND #$00FF",
+	    "BNE @ps_na",
+	    "INC fgx_so+14",
+	    "@ps_na",
+	    /* sprite_frame = shotGr + shotAni; if (++shotAni == shotAniMax) shotAni = 0 */
+	    "LDY #28",
+	    "LDA [_fcc_fpr0],Y",
+	    "LDY #30",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA fgx_so+6",
+	    "LDA [_fcc_fpr0],Y",
+	    "INC",
+	    "LDY #32",
+	    "CMP [_fcc_fpr0],Y",
+	    "BNE @ps_an",
+	    "LDA #0",
+	    "@ps_an",
+	    "LDY #30",
+	    "STA [_fcc_fpr0],Y",
+	    "LDA #1",
+	    "STA __asm_w0",
+	    "@ps_out"
+	);
+	if (__asm_w0 == 0)
+		return 0;
+
+	fgx_ps_x = fgx_so[0];
+	fgx_ps_y = fgx_so[1];
+	const JE_integer tmp_shotXM = fgx_so[2];
+
+	if (fgx_so[4])
+		JE_setupExplosion(fgx_so[5], fgx_so[6], 0, shot->shotTrail, false, false);
+
+	if (fgx_so[7])
+	{
+		shot->aimDelay = shot->aimDelayMax;
+
+		if (enemyAvail[shot->aimAtEnemy - 1] != 1)
+		{
+			if (shot->shotX < enemy[shot->aimAtEnemy - 1].ex)
+				shot->shotXM++;
+			else
+				shot->shotXM--;
+
+			if (shot->shotY < enemy[shot->aimAtEnemy - 1].ey)
+				shot->shotYM++;
+			else
+				shot->shotYM--;
+		}
+		else
+		{
+			if (shot->shotXM > 0)
+				shot->shotXM++;
+			else
+				shot->shotXM--;
+		}
+	}
+
+	JE_word sprite_frame = fgx_so[3];
+
+	fgx_ps_damage = shot->shotDmg;
+	fgx_ps_filter = shot->shotBlastFilter;
+	fgx_ps_chain = shot->chainReaction;
+	fgx_ps_pnum = shot->playerNumber;
+
+	fgx_ps_special = sprite_frame > 60000;
+
+	if (fgx_ps_special)
+	{
+		blit_sprite_blend(VGAScreen, fgx_ps_x+1, fgx_ps_y, OPTION_SHAPES, sprite_frame - 60001);
+
+		fgx_ps_rw = sprite(OPTION_SHAPES, sprite_frame - 60001)->width / 2;
+		fgx_ps_rh = sprite(OPTION_SHAPES, sprite_frame - 60001)->height / 2;
+	}
+	else
+	{
+		if (sprite_frame > 1000)
+		{
+			JE_doSP(fgx_ps_x+1 + 6, fgx_ps_y + 6, 5, 3, (sprite_frame / 1000) << 4);
+			sprite_frame = sprite_frame % 1000;
+		}
+		if (sprite_frame > 500)
+		{
+			if (background2 && fgx_ps_y + shadowYDist < 190 && tmp_shotXM < 100)
+				blit_sprite2_darken(VGAScreen, fgx_ps_x+1, fgx_ps_y + shadowYDist, spriteSheet12, sprite_frame - 500);
+			blit_sprite2(VGAScreen, fgx_ps_x+1, fgx_ps_y, spriteSheet12, sprite_frame - 500);
+		}
+		else
+		{
+			if (background2 && fgx_ps_y + shadowYDist < 190 && tmp_shotXM < 100)
+				blit_sprite2_darken(VGAScreen, fgx_ps_x+1, fgx_ps_y + shadowYDist, spriteSheet8, sprite_frame);
+			blit_sprite2(VGAScreen, fgx_ps_x+1, fgx_ps_y, spriteSheet8, sprite_frame);
+		}
+	}
+	return 1;
+}
+#endif
+
 JE_integer player_shot_create(JE_word portNum, uint bay_i, JE_word PX, JE_word PY, JE_word mouseX, JE_word mouseY, JE_word wpNum, JE_byte playerNum)  // FKA Varz.initPlayerShot
 {
 	static const JE_byte soundChannel[11] /* [1..11] */ = {0, 2, 4, 4, 2, 2, 5, 5, 1, 4, 1};

@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "varz.h"
 
 #include "config.h"
@@ -833,6 +834,42 @@ void JE_doSpecialShot(JE_byte playerNum, uint *armor, uint *shield)
 	}
 }
 
+#ifdef __FGX__
+/* The first explosion slot whose ttl is 0, or MAX_EXPLOSIONS: a strided
+ * byte scan, as tyrian2.c's fgx_explosion_update (which checks the 12-byte
+ * layout of Explosion on its first call, before any explosion exists). */
+extern char *__asm_p0;
+extern int __asm_w0, __asm_w1;
+
+static int fgx_first_free_explosion(void)
+{
+	__asm_p0 = (char *)&explosions[0];
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDY #0",                  /* Y: byte offset from __asm_p0 */
+	    "LDX #0",                  /* X: the slot */
+	    "@ff_lp",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",
+	    "BEQ @ff_out",
+	    "INX",
+	    "CPX #200",                /* MAX_EXPLOSIONS */
+	    "BCS @ff_out",
+	    "TYA",
+	    "CLC",
+	    "ADC #12",
+	    "TAY",
+	    "BRA @ff_lp",
+	    "@ff_out",
+	    "STX __asm_w0"
+	);
+	return __asm_w0;
+}
+#endif
+
 void JE_setupExplosion(
 	JE_integer x,
 	JE_integer y,
@@ -841,6 +878,9 @@ void JE_setupExplosion(
 	bool fixedPosition,  // true when coin/gem value
 	bool followPlayer)   // true when player shield (1P only)
 {
+#ifdef __FGX__
+	static  /* Phase 0 B.4: fcc copied the whole table to the stack each call */
+#endif
 	const struct {
 		JE_word sprite;
 		JE_byte ttl;
@@ -902,7 +942,12 @@ void JE_setupExplosion(
 
 	if (y > -16 && y < 190)
 	{
+#ifdef __FGX__
+		/* The first free slot, found in assembly (Phase 0 B.4). */
+		for (int i = fgx_first_free_explosion(); i < MAX_EXPLOSIONS; i++)
+#else
 		for (int i = 0; i < MAX_EXPLOSIONS; i++)
+#endif
 		{
 			if (explosions[i].ttl == 0)
 			{
@@ -1105,13 +1150,86 @@ void JE_drawArmor(void)
 	}
 }
 
+#ifdef __FGX__
+/* JE_doSP's offsets without floating point, nearly always (Phase 0 B.4).
+ *
+ * Each superpixel takes three random numbers u0, u1, u2 and is put at
+ *   dy = roundf(cosf(t) * r1 * w),  dx = roundf(sinf(t) * r2 * w)
+ * with t = (float)(u0 / 2^32 as float * (double)2pi), r = u / MT_RAND_MAX as
+ * float, w = explowidth.  On FGX that is a soft-double multiply, two float
+ * sines, four float multiplies and two roundf a superpixel, and a hit makes
+ * damage/2 + 3 of them: demo 4's worst ticks were nearly all this.
+ *
+ * Here cos is a 1024-step table in Q14 with linear interpolation (sin is cos
+ * a quarter turn back), r is u's top 16 bits, and the product is formed in
+ * Q16 fixed point.  Its error is under (w + 1) * 8 / 65536 (interpolation
+ * 5e-6, table rounding 6e-5, r 2e-5, the shift 2e-5, all times w); when the
+ * fraction is within that of 0.5 the rounding is not decided and the float
+ * code below runs instead, so the result is always the float code's.
+ * Checked on the host against the desktop's float code with Apple's libm:
+ * 2 x 10^8 coordinates, w 1..255 and the ends of the angle range, no
+ * difference; 1-3% take the float path.  Shifts are on unsigned values
+ * only, as C leaves a negative one to the compiler. */
+#define FGX_SP_UNDECIDED (-1000)
+
+static const int fgx_sp_cos[1024] = {
+#include "fgx_sp_cos.inc"
+};
+
+/* cos(2pi u / 2^32) in Q14 */
+static int fgx_sp_cos_q14(unsigned long u)
+{
+	unsigned int i = (unsigned int)(u >> 22);
+	unsigned int f = (unsigned int)(u >> 6);
+	int c0 = fgx_sp_cos[i];
+	int d = fgx_sp_cos[(i + 1) & 1023] - c0;
+
+	if (d >= 0)
+		return c0 + (int)(((unsigned long)(unsigned int)d * f) >> 16);
+	return c0 - (int)(((unsigned long)(unsigned int)(-d) * f) >> 16);
+}
+
+/* roundf(cos(2pi u / 2^32) * (ur / MT_RAND_MAX) * w), or FGX_SP_UNDECIDED */
+static int fgx_sp_offset(unsigned long u, unsigned long ur, unsigned int w)
+{
+	int c = fgx_sp_cos_q14(u);
+	unsigned long m = (unsigned long)(unsigned int)(c < 0 ? -c : c);
+	unsigned long a = ((m * (unsigned int)(ur >> 16)) >> 14) * w;
+	unsigned int fr = (unsigned int)a;
+	unsigned int eps = (w + 1) * 8;
+	int n;
+
+	if (fr >= 0x8000u - eps && fr <= 0x8000u + eps)
+		return FGX_SP_UNDECIDED;
+	n = (int)((a + 0x8000UL) >> 16);
+	return c < 0 ? -n : n;
+}
+#endif
+
 void JE_doSP(JE_word x, JE_word y, JE_word num, JE_byte explowidth, JE_byte color) /* superpixels */
 {
 	for (temp = 0; temp < num; temp++)
 	{
+#ifdef __FGX__
+		/* the same three draws in the same order as the float code */
+		unsigned long u0 = mt_rand(), u1 = mt_rand(), u2 = mt_rand();
+		signed int tempy = fgx_sp_offset(u0, u1, explowidth);
+		signed int tempx = fgx_sp_offset(u0 - 0x40000000UL, u2, explowidth);
+
+		if (tempy == FGX_SP_UNDECIDED || tempx == FGX_SP_UNDECIDED)
+		{
+			JE_real tempr = ((float)u0 / ((float)MT_RAND_MAX + 1.0f)) * (2 * M_PI);
+
+			if (tempy == FGX_SP_UNDECIDED)
+				tempy = roundf(cosf(tempr) * ((float)u1 / (float)MT_RAND_MAX) * explowidth);
+			if (tempx == FGX_SP_UNDECIDED)
+				tempx = roundf(sinf(tempr) * ((float)u2 / (float)MT_RAND_MAX) * explowidth);
+		}
+#else
 		JE_real tempr = mt_rand_lt1() * (2 * M_PI);
 		signed int tempy = roundf(cosf(tempr) * mt_rand_1() * explowidth);
 		signed int tempx = roundf(sinf(tempr) * mt_rand_1() * explowidth);
+#endif
 
 		if (++last_superpixel >= MAX_SUPERPIXELS)
 			last_superpixel = 0;
@@ -1124,8 +1242,150 @@ void JE_doSP(JE_word x, JE_word y, JE_word num, JE_byte explowidth, JE_byte colo
 	}
 }
 
+#ifdef __FGX__
+/* JE_drawSP's update, in assembly, in one call: from the last slot down to
+ * 0, each superpixel in use (z not 0) gets x += delta_x, y += delta_y, z--,
+ * all 16-bit; those slots go to fgx_sp_draw, in that order, for the draw
+ * (which changes no state); returns how many.  Fields at
+ * fcc's offsets (x 0, y 2, z 4, delta_x 6, delta_y 8; 12 bytes), checked on
+ * the first call; reached through [_fcc_fpr0],Y. */
+int fgx_sp_draw[MAX_SUPERPIXELS];
+
+static int fgx_sp_update(void)
+{
+	static bool checked = false;
+
+	if (!checked)
+	{
+		const char *e = (const char *)&superpixels[0];
+
+		if (sizeof(superpixel_type) != 12 || sizeof(superpixels[0].x) != 2 ||
+		    (const char *)&superpixels[0].x != e ||
+		    (const char *)&superpixels[0].y - e != 2 ||
+		    (const char *)&superpixels[0].z - e != 4 ||
+		    (const char *)&superpixels[0].delta_x - e != 6 ||
+		    (const char *)&superpixels[0].delta_y - e != 8)
+		{
+			fprintf(stderr, "tyrian: superpixel_type is not laid out as fgx_sp_update expects\n");
+			exit(1);
+		}
+		checked = true;
+	}
+	__asm_p0 = (char *)&superpixels[0];
+	__asm(
+	    "STZ _fcc_fpr5",           /* 2 * the number kept */
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDX #100",                /* X: the slot, MAX_SUPERPIXELS - 1 */
+	    "LDY #1200",               /* Y: its byte offset */
+	    "@ss_lp",
+	    "INY",
+	    "INY",
+	    "INY",
+	    "INY",
+	    "LDA [_fcc_fpr0],Y",       /* z */
+	    "BNE @ss_live",
+	    "DEX",
+	    "BMI @ss_out",
+	    "TYA",
+	    "SEC",
+	    "SBC #16",                 /* back to the previous slot's x */
+	    "TAY",
+	    "BRA @ss_lp",
+	    "@ss_live",
+	    "DEC",
+	    "STA [_fcc_fpr0],Y",       /* z-- */
+	    "INY",
+	    "INY",
+	    "LDA [_fcc_fpr0],Y",       /* delta_x */
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",       /* x += delta_x */
+	    "TYA",
+	    "CLC",
+	    "ADC #8",
+	    "TAY",
+	    "LDA [_fcc_fpr0],Y",       /* delta_y */
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "CLC",
+	    "ADC [_fcc_fpr0],Y",
+	    "STA [_fcc_fpr0],Y",       /* y += delta_y */
+	    "TXA",
+	    "PHX",
+	    "LDX _fcc_fpr5",
+	    "STA fgx_sp_draw,X",
+	    "INX",
+	    "INX",
+	    "STX _fcc_fpr5",
+	    "PLX",
+	    "DEY",
+	    "DEY",                     /* back to this slot's x */
+	    "DEX",
+	    "BMI @ss_out",
+	    "TYA",
+	    "SEC",
+	    "SBC #12",                 /* the previous slot's x */
+	    "TAY",
+	    "BRA @ss_lp",
+	    "@ss_out",
+	    "LDA _fcc_fpr5",
+	    "LSR",
+	    "STA __asm_w0"
+	);
+	return __asm_w0;
+}
+#endif
+
 void JE_drawSP(void)
 {
+	TRACE({ int n = 0; for (int i = 0; i < MAX_SUPERPIXELS; i++) if (superpixels[i].z) { n++; trace_spr("sp", VGAScreen, -1, 0, superpixels[i].x + superpixels[i].delta_x - 1, superpixels[i].y + superpixels[i].delta_y - 1, 3, 3, superpixels[i].z); } (void)n; });
+#ifdef __FGX__
+	/* The same slots, last to first; the update (x += delta_x, y += delta_y,
+	 * z--) is fgx_sp_update's, what is left is the draw (Phase 0 B.4). */
+	const int fgx_n = fgx_sp_update();
+	for (int k = 0; k < fgx_n; k++)
+	{
+		const int i = fgx_sp_draw[k];
+#ifdef TYR_NODRAW
+		(void)i;
+#endif
+#ifndef TYR_NODRAW
+			{
+				const unsigned int z = superpixels[i].z + 1;  /* as it was when drawn */
+
+				if (superpixels[i].x < (unsigned)VGAScreen->w && superpixels[i].y < (unsigned)VGAScreen->h)
+				{
+					Uint8 *s = (Uint8 *)VGAScreen->pixels; /* screen pointer, 8-bit specific */
+					s += superpixels[i].y * VGAScreen->pitch;
+					s += superpixels[i].x;
+
+					*s = (((*s & 0x0f) + z) >> 1) + superpixels[i].color;
+					if (superpixels[i].x > 0)
+						*(s - 1) = (((*(s - 1) & 0x0f) + (z >> 1)) >> 1) + superpixels[i].color;
+					if (superpixels[i].x < VGAScreen->w - 1u)
+						*(s + 1) = (((*(s + 1) & 0x0f) + (z >> 1)) >> 1) + superpixels[i].color;
+					if (superpixels[i].y > 0)
+						*(s - VGAScreen->pitch) = (((*(s - VGAScreen->pitch) & 0x0f) + (z >> 1)) >> 1) + superpixels[i].color;
+					if (superpixels[i].y < VGAScreen->h - 1u)
+						*(s + VGAScreen->pitch) = (((*(s + VGAScreen->pitch) & 0x0f) + (z >> 1)) >> 1) + superpixels[i].color;
+				}
+			}
+#endif
+	}
+#else
 	for (int i = MAX_SUPERPIXELS; i--; )
 	{
 		if (superpixels[i].z)
@@ -1153,4 +1413,5 @@ void JE_drawSP(void)
 			superpixels[i].z--;
 		}
 	}
+#endif
 }

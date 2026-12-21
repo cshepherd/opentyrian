@@ -132,7 +132,11 @@ typedef struct
 	JE_shortint startyc;
 	JE_byte     armor;
 	JE_byte     esize;
+#ifdef __FGX__
+	JE_word    *egraphic;      /* [1..20], fgx/port/fgx_far.c: 68 KB inline */
+#else
 	JE_word     egraphic[20];  /* [1..20] */
+#endif
 	JE_byte     explosiontype;
 	JE_byte     animate;       /* 0:Not Yet   1:Always   2:When Firing Only */
 	JE_byte     shapebank;     /* See LEVELMAK.DOC */

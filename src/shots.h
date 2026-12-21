@@ -34,6 +34,14 @@ typedef struct {
 #define MAX_PWEAPON     81 /* 81*/
 extern PlayerShotDataType playerShotData[MAX_PWEAPON + 1];
 extern JE_byte shotAvail[MAX_PWEAPON];
+#ifdef __FGX__
+int fgx_player_shot_step(int shot_id);  /* shots.c: 2 = not handled, 0 = gone, 1 = moved */
+extern int fgx_ps_x, fgx_ps_y;
+extern JE_integer fgx_ps_damage;
+extern JE_byte fgx_ps_filter, fgx_ps_chain, fgx_ps_pnum;
+extern bool fgx_ps_special;
+extern JE_word fgx_ps_rw, fgx_ps_rh;
+#endif
 
 /** Used in the shop to show weapon previews. */
 void simulate_player_shots(void);

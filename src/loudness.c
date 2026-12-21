@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "loudness.h"
 
 #include "file.h"
@@ -307,6 +308,7 @@ static void load_song(unsigned int song_num)  // FKA NortSong.loadSong
 
 void play_song(unsigned int song_num)  // FKA NortSong.playSong
 {
+	TRACE(trace_ev("SONG %u", song_num));
 	if (audio_disabled)
 		return;
 
@@ -383,6 +385,7 @@ void set_volume(Uint8 musicVolume_, Uint8 sampleVolume_)  // FKA NortSong.setVol
 
 void multiSamplePlay(const Sint16 *samples, size_t sampleCount, Uint8 chan, Uint8 vol)  // FKA Player.multiSamplePlay
 {
+	TRACE(trace_ev("CHAN %u n %lu", chan, (unsigned long)sampleCount));
 	assert(chan < CHANNEL_COUNT);
 	assert(vol < CHANNEL_VOLUME_LEVELS);
 

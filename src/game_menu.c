@@ -103,14 +103,21 @@ static JE_byte planetDots[5]; /* [1..5] */
 static JE_integer planetDotX[5][10], planetDotY[5][10]; /* [1..5, 1..10] */
 static PlayerItems old_items[2];  // TODO: should not be global if possible
 
+#ifdef __FGX__
+/* FGX: off the data bank (fgx/port/fgx_far.c) */
+#define cube (*fgx_cube_p)
+#endif
 static struct cube_struct cube[4];
+#ifdef __FGX__
+void fgx_far_init_game_menu(void) { fgx_cube_p = fgx_far_alloc(sizeof(cube)); }
+#endif
 
 static const JE_MenuChoiceType menuChoicesDefault = { 7, 9, 8, 0, 0, 11, (SAVE_FILES_NUM / 2) + 2, 0, 0, 6, 4, 6, 7, 5 };
 static const JE_byte menuEsc[MENU_MAX] = { 0, 1, 1, 1, 2, 3, 3, 1, 8, 0, 0, 11, 3, 0 };
 static const JE_byte itemAvailMap[7] = { 1, 2, 3, 9, 4, 6, 7 };
 static const JE_word planetX[21] = { 200, 150, 240, 300, 270, 280, 320, 260, 220, 150, 160, 210, 80, 240, 220, 180, 310, 330, 150, 240, 200 };
 static const JE_word planetY[21] = {  40,  90,  90,  80, 170,  30,  50, 130, 120, 150, 220, 200, 80,  50, 160,  10,  55,  55,  90,  90,  40 };
-static const uint cube_line_chars = sizeof(*cube->text) - 1;
+static const uint cube_line_chars = sizeof(cube[0].text[0]) - 1;
 static const uint cube_line_width = 150;
 
 /*** Functions ***/
@@ -820,7 +827,7 @@ void JE_itemScreen(void)
 					}
 
 					fill_rectangle_xy(VGAScreen, 160, 49, 310, 158, 228);
-					if (yLoc + yChg < 0)
+					if ((int)yLoc + yChg < 0)
 					{
 						yChg = 0;
 						yLoc = 0;
@@ -1007,7 +1014,7 @@ void JE_itemScreen(void)
 					{
 						yChg = 0;
 					}
-					if (yChg  > 0 && (yLoc / 12) > cube[currentCube].last_line - 10)
+					if (yChg  > 0 && (int)(yLoc / 12) > cube[currentCube].last_line - 10)
 					{
 						yChg = 0;
 					}
@@ -1730,7 +1737,7 @@ void load_cubes(void)
 
 	for (int cube_slot = 0; cube_slot < cubeMax; ++cube_slot)
 	{
-		memset(cube[cube_slot].text, 0, sizeof(cube->text));
+		memset(cube[cube_slot].text, 0, sizeof(cube[0].text));
 
 		load_cube(cube_slot, cubeList[cube_slot]);
 	}
@@ -1825,7 +1832,7 @@ bool load_cube(int cube_slot, int cube_index)
 				}
 
 				// append word
-				if (line < COUNTOF(cube->text))
+				if (line < COUNTOF(cube[0].text))
 				{
 					if (prepend_space)
 						strcat(cube[cube_slot].text[line], " ");

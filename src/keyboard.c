@@ -130,12 +130,19 @@ bool mouseGetInput(InputFlags flags, MouseInput *out_input)
 	{
 		if (out_input != NULL)
 		{
+#ifdef __FGX__
+			/* fcc has no designated initializers yet (fgx PHASE0-AB B-12) */
+			out_input->x = mouseX;
+			out_input->y = mouseY;
+			out_input->button = 0;
+#else
 			*out_input = (MouseInput)
 			{
 				.x = mouseX,
 				.y = mouseY,
 				.button = 0,
 			};
+#endif
 		}
 		mouseHasMotionInput = false;
 		return true;

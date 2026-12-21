@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "video.h"
 
 #include "keyboard.h"
@@ -308,6 +309,7 @@ void JE_clr256(SDL_Surface *screen)
 
 void JE_showVGA(void)
 {
+	TRACE_CTL(trace_frame(0));
 	scale_and_render_screen(VGAScreen);
 	present_screen();
 }

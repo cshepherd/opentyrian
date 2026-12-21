@@ -46,15 +46,27 @@ const JE_byte menuHelp[MENU_MAX][11] = /* [1..maxmenu, 1..11] */
 	{  4, 34,  3,  5,                    0, 0, 0, 0, 0, 0, 0 }
 };
 
+#ifdef __FGX__
+char (*helpTxt)[232];  /* off the data bank: fgx/port/fgx_far.c */
+#else
 char helpTxt[39][231];                                                   /* [1..39] of string [230] */
+#endif
 char pName[21][16];                                                      /* [1..21] of string [15] */
+#ifdef __FGX__
+char (*miscText)[42];  /* off the data bank: fgx/port/fgx_far.c */
+#else
 char miscText[HELPTEXT_MISCTEXT_COUNT][42];                              /* [1..68] of string [41] */
+#endif
 char miscTextB[HELPTEXT_MISCTEXTB_COUNT][HELPTEXT_MISCTEXTB_SIZE];       /* [1..5] of string [10] */
 char keyName[8][18];                                                     /* [1..8] of string [17] */
 char menuText[7][HELPTEXT_MENUTEXT_SIZE];                                /* [1..7] of string [20] */
 char outputs[9][31];                                                     /* [1..9] of string [30] */
 char topicName[6][21];                                                   /* [1..6] of string [20] */
+#ifdef __FGX__
+char (*mainMenuHelp)[66];  /* off the data bank: fgx/port/fgx_far.c */
+#else
 char mainMenuHelp[HELPTEXT_MAINMENUHELP_COUNT][66];                      /* [1..34] of string [65] */
+#endif
 char inGameText[6][21];                                                  /* [1..6] of string [20] */
 char detailLevel[6][13];                                                 /* [1..6] of string [12] */
 char gameSpeedText[5][13];                                               /* [1..5] of string [12] */
@@ -67,8 +79,16 @@ char specialName[HELPTEXT_SPECIALNAME_COUNT][10];                        /* [1..
 char destructHelp[25][22];                                               /* [1..25] of string [21] */
 char weaponNames[17][17];                                                /* [1..17] of string [16] */
 char destructModeName[DESTRUCT_MODES][13];                               /* [1..destructmodes] of string [12] */
+#ifdef __FGX__
+char (*shipInfo)[2][256];  /* off the data bank: fgx/port/fgx_far.c */
+#else
 char shipInfo[HELPTEXT_SHIPINFO_COUNT][2][256];                          /* [1..13, 1..2] of string */
+#endif
+#ifdef __FGX__
+char (*menuInt)[11][18];  /* off the data bank: fgx/port/fgx_far.c */
+#else
 char menuInt[MENU_MAX+1][11][18];                                        /* [0..14, 1..11] of string [17] */
+#endif
 
 static void decrypt_string(char *s, size_t len)
 {
@@ -182,7 +202,7 @@ void JE_loadHelpText(void)
 
 	/*Online Help*/
 	readEncryptedString(&file, NULL, 0);
-	for (size_t i = 0; i < COUNTOF(helpTxt); ++i)
+	for (size_t i = 0; i < HELPTEXT_HELPTXT_COUNT; ++i)
 		readEncryptedString(&file, helpTxt[i], sizeof helpTxt[i]);
 	readEncryptedString(&file, NULL, 0);
 
@@ -194,7 +214,7 @@ void JE_loadHelpText(void)
 
 	/*Miscellaneous text*/
 	readEncryptedString(&file, NULL, 0);
-	for (size_t i = 0; i < COUNTOF(miscText); ++i)
+	for (size_t i = 0; i < HELPTEXT_MISCTEXT_COUNT; ++i)
 		readEncryptedString(&file, miscText[i], sizeof miscText[i]);
 	readEncryptedString(&file, NULL, 0);
 
@@ -230,7 +250,7 @@ void JE_loadHelpText(void)
 
 	/*Main Menu Help*/
 	readEncryptedString(&file, NULL, 0);
-	for (size_t i = 0; i < COUNTOF(mainMenuHelp); ++i)
+	for (size_t i = 0; i < HELPTEXT_MAINMENUHELP_COUNT; ++i)
 		readEncryptedString(&file, mainMenuHelp[i], sizeof mainMenuHelp[i]);
 	readEncryptedString(&file, NULL, 0);
 
@@ -368,7 +388,7 @@ void JE_loadHelpText(void)
 
 	/*NEW: Ship Info*/
 	readEncryptedString(&file, NULL, 0);
-	for (size_t i = 0; i < COUNTOF(shipInfo); ++i)
+	for (size_t i = 0; i < HELPTEXT_SHIPINFO_COUNT; ++i)
 	{
 		readEncryptedString(&file, shipInfo[i][0], sizeof shipInfo[i][0]);
 		readEncryptedString(&file, shipInfo[i][1], sizeof shipInfo[i][1]);

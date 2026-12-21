@@ -16,7 +16,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "sprite.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "file.h"
 #include "logging.h"
@@ -26,6 +30,25 @@
 #include <assert.h>
 #include <ctype.h>
 #include <stdlib.h>
+
+#if defined(__FGX__) && defined(TYR_CARD)
+/* Phase 0 C: the card build draws with fgx_card.c's versions of these, which
+ * hold no pixel loop and so save no registers; these are not called. */
+#define blit_sprite fgx_sw_blit_sprite
+#define blit_sprite_blend fgx_sw_blit_sprite_blend
+#define blit_sprite2 fgx_sw_blit_sprite2
+#define blit_sprite2_clip fgx_sw_blit_sprite2_clip
+#define blit_sprite2_blend fgx_sw_blit_sprite2_blend
+#define blit_sprite2_darken fgx_sw_blit_sprite2_darken
+#define blit_sprite2_filter fgx_sw_blit_sprite2_filter
+#define blit_sprite2_filter_clip fgx_sw_blit_sprite2_filter_clip
+#define blit_sprite2x2 fgx_sw_blit_sprite2x2
+#define blit_sprite2x2_clip fgx_sw_blit_sprite2x2_clip
+#define blit_sprite2x2_blend fgx_sw_blit_sprite2x2_blend
+#define blit_sprite2x2_darken fgx_sw_blit_sprite2x2_darken
+#define blit_sprite2x2_filter fgx_sw_blit_sprite2x2_filter
+#define blit_sprite2x2_filter_clip fgx_sw_blit_sprite2x2_filter_clip
+#endif
 
 Sprite_array sprite_table[SPRITE_TABLES_MAX];
 
@@ -101,6 +124,9 @@ void load_sprites(unsigned int table, File *file)
 
 void free_sprites(unsigned int table)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_shapes_loaded(table);
+#endif
 	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
 	{
 		Sprite * const cur_sprite = sprite(table, i);
@@ -119,6 +145,10 @@ void free_sprites(unsigned int table)
 // does not clip on left or right edges of surface
 void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("spr", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, 0));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -179,6 +209,10 @@ void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigne
 // does not clip on left or right edges of surface
 void blit_sprite_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("sprblend", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, 0));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -241,6 +275,10 @@ void blit_sprite_blend(SDL_Surface *surface, int x, int y, unsigned int table, u
 // we can replace it when we know that we don't rely on that 'feature'
 void blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("sprhv", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, (hue<<8)|(Uint8)value));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -303,6 +341,10 @@ void blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int tabl
 // does not clip on left or right edges of surface
 void blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("sprhv", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, (hue<<8)|(Uint8)value));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -371,6 +413,10 @@ void blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsi
 // does not clip on left or right edges of surface
 void blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("sprhvblend", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, (hue<<8)|(Uint8)value));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -439,6 +485,10 @@ void blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table
 // does not clip on left or right edges of surface
 void blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, bool black)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr("sprdark", surface, table, index, x, y, sprite(table, index)->width, sprite(table, index)->height, black));
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
 	{
 		assert(false);
@@ -513,6 +563,7 @@ void JE_loadCompShapes(Sprite2_array *sprite2s, char s)
 	sprite2s->size = fileGetLength(&file);
 	
 	JE_loadCompShapesB(sprite2s, &file);
+	TRACE(trace_sheet_loaded(sprite2s->data, s));
 
 	if (file.error)
 	{
@@ -528,11 +579,17 @@ void JE_loadCompShapesB(Sprite2_array *sprite2s, File *file)
 	assert(sprite2s->data == NULL);
 
 	sprite2s->data = malloc(sprite2s->size);
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_sheet_loaded(sprite2s->data);
+#endif
 	fileReadExactly(file, sprite2s->data, sprite2s->size);
 }
 
 void free_sprite2s(Sprite2_array *sprite2s)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_sheet_freed(sprite2s->data);
+#endif
 	free(sprite2s->data);
 	sprite2s->data = NULL;
 
@@ -542,6 +599,10 @@ void free_sprite2s(Sprite2_array *sprite2s)
 // does not clip on left or right edges of surface
 void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2", surface, sprite2s.data, index, x, y, 12, 14, 0));
 	assert(surface->format->BitsPerPixel == 8);
 	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
 	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
@@ -577,6 +638,10 @@ void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, un
 
 void blit_sprite2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2", surface, sprite2s.data, index, x, y, 12, 14, 0));
 	assert(surface->format->BitsPerPixel == 8);
 
 	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
@@ -619,6 +684,10 @@ void blit_sprite2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2
 // does not clip on left or right edges of surface
 void blit_sprite2_blend(SDL_Surface *surface,  int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2blend", surface, sprite2s.data, index, x, y, 12, 14, 0));
 	assert(surface->format->BitsPerPixel == 8);
 	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
 	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
@@ -655,6 +724,10 @@ void blit_sprite2_blend(SDL_Surface *surface,  int x, int y, Sprite2_array sprit
 // does not clip on left or right edges of surface
 void blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2dark", surface, sprite2s.data, index, x, y, 12, 14, 0));
 	assert(surface->format->BitsPerPixel == 8);
 	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
 	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
@@ -691,6 +764,10 @@ void blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprit
 // does not clip on left or right edges of surface
 void blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2filter", surface, sprite2s.data, index, x, y, 12, 14, filter));
 	assert(surface->format->BitsPerPixel == 8);
 	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
 	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
@@ -726,6 +803,10 @@ void blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprit
 
 void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("s2filter", surface, sprite2s.data, index, x, y, 12, 14, filter));
 	assert(surface->format->BitsPerPixel == 8);
 
 	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
@@ -768,53 +849,83 @@ void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array 
 // does not clip on left or right edges of surface
 void blit_sprite2x2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2", surface, sprite2s.data, index, x, y, 24, 28, 0); trace_depth++);
 	blit_sprite2(surface, x,      y,      sprite2s, index);
 	blit_sprite2(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2(surface, x,      y + 14, sprite2s, index + 19);
 	blit_sprite2(surface, x + 12, y + 14, sprite2s, index + 20);
+	TRACE(trace_depth--);
 }
 
 void blit_sprite2x2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2", surface, sprite2s.data, index, x, y, 24, 28, 0); trace_depth++);
 	blit_sprite2_clip(surface, x,      y,      sprite2s, index);
 	blit_sprite2_clip(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_clip(surface, x,      y + 14, sprite2s, index + 19);
 	blit_sprite2_clip(surface, x + 12, y + 14, sprite2s, index + 20);
+	TRACE(trace_depth--);
 }
 
 // does not clip on left or right edges of surface
 void blit_sprite2x2_blend(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2blend", surface, sprite2s.data, index, x, y, 24, 28, 0); trace_depth++);
 	blit_sprite2_blend(surface, x,      y,      sprite2s, index);
 	blit_sprite2_blend(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_blend(surface, x,      y + 14, sprite2s, index + 19);
 	blit_sprite2_blend(surface, x + 12, y + 14, sprite2s, index + 20);
+	TRACE(trace_depth--);
 }
 
 // does not clip on left or right edges of surface
 void blit_sprite2x2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2dark", surface, sprite2s.data, index, x, y, 24, 28, 0); trace_depth++);
 	blit_sprite2_darken(surface, x,      y,      sprite2s, index);
 	blit_sprite2_darken(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_darken(surface, x,      y + 14, sprite2s, index + 19);
 	blit_sprite2_darken(surface, x + 12, y + 14, sprite2s, index + 20);
+	TRACE(trace_depth--);
 }
 
 // does not clip on left or right edges of surface
 void blit_sprite2x2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2filter", surface, sprite2s.data, index, x, y, 24, 28, filter); trace_depth++);
 	blit_sprite2_filter(surface, x,      y,      sprite2s, index, filter);
 	blit_sprite2_filter(surface, x + 12, y,      sprite2s, index + 1, filter);
 	blit_sprite2_filter(surface, x,      y + 14, sprite2s, index + 19, filter);
 	blit_sprite2_filter(surface, x + 12, y + 14, sprite2s, index + 20, filter);
+	TRACE(trace_depth--);
 }
 
 void blit_sprite2x2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
+	TRACE(trace_spr2("x2filter", surface, sprite2s.data, index, x, y, 24, 28, filter); trace_depth++);
 	blit_sprite2_filter_clip(surface, x,      y,      sprite2s, index, filter);
 	blit_sprite2_filter_clip(surface, x + 12, y,      sprite2s, index + 1, filter);
 	blit_sprite2_filter_clip(surface, x,      y + 14, sprite2s, index + 19, filter);
 	blit_sprite2_filter_clip(surface, x + 12, y + 14, sprite2s, index + 20, filter);
+	TRACE(trace_depth--);
 }
 
 void JE_loadMainShapeTables(const char *filename)
@@ -854,26 +965,31 @@ void JE_loadMainShapeTables(const char *filename)
 	// player shot sprites
 	spriteSheet8.size = positions[i + 1] - positions[i];
 	JE_loadCompShapesB(&spriteSheet8, &file);
+	TRACE(trace_sheet_loaded(spriteSheet8.data, '8'));
 	i++;
 	
 	// player ship sprites
 	spriteSheet9.size = positions[i + 1] - positions[i];
 	JE_loadCompShapesB(&spriteSheet9, &file);
+	TRACE(trace_sheet_loaded(spriteSheet9.data, '9'));
 	i++;
 	
 	// power-up sprites
 	spriteSheet10.size = positions[i + 1] - positions[i];
 	JE_loadCompShapesB(&spriteSheet10, &file);
+	TRACE(trace_sheet_loaded(spriteSheet10.data, 'A'));
 	i++;
 	
 	// coins, datacubes, etc sprites
 	spriteSheet11.size = positions[i + 1] - positions[i];
 	JE_loadCompShapesB(&spriteSheet11, &file);
+	TRACE(trace_sheet_loaded(spriteSheet11.data, 'B'));
 	i++;
 	
 	// more player shot sprites
 	spriteSheet12.size = positions[i + 1] - positions[i];
 	JE_loadCompShapesB(&spriteSheet12, &file);
+	TRACE(trace_sheet_loaded(spriteSheet12.data, 'C'));
 
 	if (file.error)
 	{

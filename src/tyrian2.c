@@ -16,7 +16,16 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
+#if defined(TYR_TRACE) || defined(TYR_TIMING)
+#define TRACE_OR_AUTODEMO || trace_autodemo
+#else
+#define TRACE_OR_AUTODEMO
+#endif
 #include "tyrian2.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "animlib.h"
 #include "backgrnd.h"
@@ -76,6 +85,9 @@ JE_byte itemAvailMax[9]; /* [1..9] */
 
 inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset)
 {
+#if defined(__FGX__) && defined(TYR_NODRAW)
+	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
+#endif
 	if (enemy[i].sprite2s == NULL)
 		return;
 	
@@ -91,65 +103,70 @@ inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x
 
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
 {
+	TRACE(trace_ev("ENEMYGRP %d", enemyOffset));
 	player[0].x -= 25;
 
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
 		if (enemyAvail[i] != 1)
 		{
-			enemy[i].mapoffset = tempMapXOfs;
+			/* One pointer for the enemy: fcc rebuilt &enemy[i] (i * 138)
+			 * for every field read and written (Phase 0 B.4). */
+			struct JE_SingleEnemyType *const ei = &enemy[i];
 
-			if (enemy[i].xaccel && enemy[i].xaccel - 89u > mt_rand() % 11)
+			ei->mapoffset = tempMapXOfs;
+
+			if (ei->xaccel && ei->xaccel - 89u > mt_rand() % 11)
 			{
-				if (player[0].x > enemy[i].ex)
+				if (player[0].x > ei->ex)
 				{
-					if (enemy[i].exc < enemy[i].xaccel - 89)
-						enemy[i].exc++;
+					if (ei->exc < ei->xaccel - 89)
+						ei->exc++;
 				}
 				else
 				{
-					if (enemy[i].exc >= 0 || -enemy[i].exc < enemy[i].xaccel - 89)
-						enemy[i].exc--;
+					if (ei->exc >= 0 || -ei->exc < ei->xaccel - 89)
+						ei->exc--;
 				}
 			}
 
-			if (enemy[i].yaccel && enemy[i].yaccel - 89u > mt_rand() % 11)
+			if (ei->yaccel && ei->yaccel - 89u > mt_rand() % 11)
 			{
-				if (player[0].y > enemy[i].ey)
+				if (player[0].y > ei->ey)
 				{
-					if (enemy[i].eyc < enemy[i].yaccel - 89)
-						enemy[i].eyc++;
+					if (ei->eyc < ei->yaccel - 89)
+						ei->eyc++;
 				}
 				else
 				{
-					if (enemy[i].eyc >= 0 || -enemy[i].eyc < enemy[i].yaccel - 89)
-						enemy[i].eyc--;
+					if (ei->eyc >= 0 || -ei->eyc < ei->yaccel - 89)
+						ei->eyc--;
 				}
 			}
 
- 			if (enemy[i].ex + tempMapXOfs > -29 && enemy[i].ex + tempMapXOfs < 300)
+ 			if (ei->ex + (int)tempMapXOfs > -29 && ei->ex + (int)tempMapXOfs < 300)
 			{
-				if (enemy[i].aniactive == 1)
+				if (ei->aniactive == 1)
 				{
-					enemy[i].enemycycle++;
+					ei->enemycycle++;
 
-					if (enemy[i].enemycycle == enemy[i].animax)
-						enemy[i].aniactive = enemy[i].aniwhenfire;
-					else if (enemy[i].enemycycle > enemy[i].ani)
-						enemy[i].enemycycle = enemy[i].animin;
+					if (ei->enemycycle == ei->animax)
+						ei->aniactive = ei->aniwhenfire;
+					else if (ei->enemycycle > ei->ani)
+						ei->enemycycle = ei->animin;
 				}
 
-				if (enemy[i].egr[enemy[i].enemycycle - 1] == 999)
+				if (ei->egr[ei->enemycycle - 1] == 999)
 					goto enemy_gone;
 
-				if (enemy[i].size == 1) // 2x2 enemy
+				if (ei->size == 1) // 2x2 enemy
 				{
-					if (enemy[i].ey > -13)
+					if (ei->ey > -13)
 					{
 						blit_enemy(VGAScreen, i, -6, -7, 0);
 						blit_enemy(VGAScreen, i,  6, -7, 1);
 					}
-					if (enemy[i].ey > -26 && enemy[i].ey < 182)
+					if (ei->ey > -26 && ei->ey < 182)
 					{
 						blit_enemy(VGAScreen, i, -6,  7, 19);
 						blit_enemy(VGAScreen, i,  6,  7, 20);
@@ -157,146 +174,146 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				}
 				else
 				{
-					if (enemy[i].ey > -13)
+					if (ei->ey > -13)
 						blit_enemy(VGAScreen, i, 0, 0, 0);
 				}
 
-				enemy[i].filter = 0;
+				ei->filter = 0;
 			}
 
-			if (enemy[i].excc)
+			if (ei->excc)
 			{
-				if (--enemy[i].exccw <= 0)
+				if (--ei->exccw <= 0)
 				{
-					if (enemy[i].exc == enemy[i].exrev)
+					if (ei->exc == ei->exrev)
 					{
-						enemy[i].excc = -enemy[i].excc;
-						enemy[i].exrev = -enemy[i].exrev;
-						enemy[i].exccadd = -enemy[i].exccadd;
+						ei->excc = -ei->excc;
+						ei->exrev = -ei->exrev;
+						ei->exccadd = -ei->exccadd;
 					}
 					else
 					{
-						enemy[i].exc += enemy[i].exccadd;
-						enemy[i].exccw = enemy[i].exccwmax;
-						if (enemy[i].exc == enemy[i].exrev)
+						ei->exc += ei->exccadd;
+						ei->exccw = ei->exccwmax;
+						if (ei->exc == ei->exrev)
 						{
-							enemy[i].excc = -enemy[i].excc;
-							enemy[i].exrev = -enemy[i].exrev;
-							enemy[i].exccadd = -enemy[i].exccadd;
+							ei->excc = -ei->excc;
+							ei->exrev = -ei->exrev;
+							ei->exccadd = -ei->exccadd;
 						}
 					}
 				}
 			}
 
-			if (enemy[i].eycc)
+			if (ei->eycc)
 			{
-				if (--enemy[i].eyccw <= 0)
+				if (--ei->eyccw <= 0)
 				{
-					if (enemy[i].eyc == enemy[i].eyrev)
+					if (ei->eyc == ei->eyrev)
 					{
-						enemy[i].eycc = -enemy[i].eycc;
-						enemy[i].eyrev = -enemy[i].eyrev;
-						enemy[i].eyccadd = -enemy[i].eyccadd;
+						ei->eycc = -ei->eycc;
+						ei->eyrev = -ei->eyrev;
+						ei->eyccadd = -ei->eyccadd;
 					}
 					else
 					{
-						enemy[i].eyc += enemy[i].eyccadd;
-						enemy[i].eyccw = enemy[i].eyccwmax;
-						if (enemy[i].eyc == enemy[i].eyrev)
+						ei->eyc += ei->eyccadd;
+						ei->eyccw = ei->eyccwmax;
+						if (ei->eyc == ei->eyrev)
 						{
-							enemy[i].eycc = -enemy[i].eycc;
-							enemy[i].eyrev = -enemy[i].eyrev;
-							enemy[i].eyccadd = -enemy[i].eyccadd;
+							ei->eycc = -ei->eycc;
+							ei->eyrev = -ei->eyrev;
+							ei->eyccadd = -ei->eyccadd;
 						}
 					}
 				}
 			}
 
-			enemy[i].ey += enemy[i].fixedmovey;
+			ei->ey += ei->fixedmovey;
 
-			enemy[i].ex += enemy[i].exc;
-			if (enemy[i].ex < -80 || enemy[i].ex > 340)
+			ei->ex += ei->exc;
+			if (ei->ex < -80 || ei->ex > 340)
 				goto enemy_gone;
 
-			enemy[i].ey += enemy[i].eyc;
-			if (enemy[i].ey < -112 || enemy[i].ey > 190)
+			ei->ey += ei->eyc;
+			if (ei->ey < -112 || ei->ey > 190)
 				goto enemy_gone;
 
 			goto enemy_still_exists;
 
 enemy_gone:
-			/* enemy[i].egr[10] &= 0x00ff; <MXD> madness? */
+			/* ei->egr[10] &= 0x00ff; <MXD> madness? */
 			enemyAvail[i] = 1;
 			goto draw_enemy_end;
 
 enemy_still_exists:
 
 			/*X bounce*/
-			if (enemy[i].ex <= enemy[i].xminbounce || enemy[i].ex >= enemy[i].xmaxbounce)
-				enemy[i].exc = -enemy[i].exc;
+			if (ei->ex <= ei->xminbounce || ei->ex >= ei->xmaxbounce)
+				ei->exc = -ei->exc;
 
 			/*Y bounce*/
-			if (enemy[i].ey <= enemy[i].yminbounce || enemy[i].ey >= enemy[i].ymaxbounce)
-				enemy[i].eyc = -enemy[i].eyc;
+			if (ei->ey <= ei->yminbounce || ei->ey >= ei->ymaxbounce)
+				ei->eyc = -ei->eyc;
 
 			/* Evalue != 0 - score item at boundary */
-			if (enemy[i].scoreitem)
+			if (ei->scoreitem)
 			{
-				if (enemy[i].ex < -5)
-					enemy[i].ex++;
-				if (enemy[i].ex > 245)
-					enemy[i].ex--;
+				if (ei->ex < -5)
+					ei->ex++;
+				if (ei->ex > 245)
+					ei->ex--;
 			}
 
-			enemy[i].ey += tempBackMove;
+			ei->ey += tempBackMove;
 
-			if (enemy[i].ex <= -24 || enemy[i].ex >= 296)
+			if (ei->ex <= -24 || ei->ex >= 296)
 				goto draw_enemy_end;
 
-			JE_integer tempX = enemy[i].ex;
-			JE_integer tempY = enemy[i].ey;
+			JE_integer tempX = ei->ex;
+			JE_integer tempY = ei->ey;
 
-			temp = enemy[i].enemytype;
+			temp = ei->enemytype;
 
 			/* Enemy Shots */
-			if (enemy[i].edamaged == 1)
+			if (ei->edamaged == 1)
 				goto draw_enemy_end;
 
 			enemyOnScreen++;
 
-			if (enemy[i].iced)
+			if (ei->iced)
 			{
-				enemy[i].iced--;
-				if (enemy[i].enemyground != 0)
+				ei->iced--;
+				if (ei->enemyground != 0)
 				{
-					enemy[i].filter = 0x09;
+					ei->filter = 0x09;
 				}
 				goto draw_enemy_end;
 			}
 
 			for (int j = 3; j > 0; j--)
 			{
-				if (enemy[i].freq[j-1])
+				if (ei->freq[j-1])
 				{
-					temp3 = enemy[i].tur[j-1];
+					temp3 = ei->tur[j-1];
 
-					if (--enemy[i].eshotwait[j-1] == 0 && temp3)
+					if (--ei->eshotwait[j-1] == 0 && temp3)
 					{
-						enemy[i].eshotwait[j-1] = enemy[i].freq[j-1];
+						ei->eshotwait[j-1] = ei->freq[j-1];
 						if (difficultyLevel > DIFFICULTY_NORMAL)
 						{
-							enemy[i].eshotwait[j-1] = (enemy[i].eshotwait[j-1] / 2) + 1;
+							ei->eshotwait[j-1] = (ei->eshotwait[j-1] / 2) + 1;
 							if (difficultyLevel > DIFFICULTY_MANIACAL)
-								enemy[i].eshotwait[j-1] = (enemy[i].eshotwait[j-1] / 2) + 1;
+								ei->eshotwait[j-1] = (ei->eshotwait[j-1] / 2) + 1;
 						}
 
-						if (galagaMode && (enemy[i].eyc == 0 || (mt_rand() % 400) >= galagaShotFreq))
+						if (galagaMode && (ei->eyc == 0 || (mt_rand() % 400) >= galagaShotFreq))
 							goto draw_enemy_end;
 
 						switch (temp3)
 						{
 						case 252: /* Savara Boss DualMissile */
-							if (enemy[i].ey > 20)
+							if (ei->ey > 20)
 							{
 								JE_setupExplosion(tempX - 8 + tempMapXOfs, tempY - 20 - backMove * 8, -2, 6, false, false);
 								JE_setupExplosion(tempX + 4 + tempMapXOfs, tempY - 20 - backMove * 8, -2, 6, false, false);
@@ -334,7 +351,7 @@ enemy_still_exists:
 							{
 								if (j == 3)
 								{
-									enemy[i].filter = 0x70;
+									ei->filter = 0x70;
 								}
 								else
 								{
@@ -367,13 +384,13 @@ enemy_still_exists:
 									soundQueue[temp] = weapons[temp3].sound;
 								}
 
-								if (enemy[i].aniactive == 2)
-									enemy[i].aniactive = 1;
+								if (ei->aniactive == 2)
+									ei->aniactive = 1;
 
-								if (++enemy[i].eshotmultipos[j-1] > weapons[temp3].max)
-									enemy[i].eshotmultipos[j-1] = 1;
+								if (++ei->eshotmultipos[j-1] > weapons[temp3].max)
+									ei->eshotmultipos[j-1] = 1;
 
-								int tempPos = enemy[i].eshotmultipos[j-1] - 1;
+								int tempPos = ei->eshotmultipos[j-1] - 1;
 
 								if (j == 1)
 									temp2 = 4;
@@ -459,28 +476,28 @@ enemy_still_exists:
 			}
 
 			/* Enemy Launch Routine */
-			if (enemy[i].launchfreq)
+			if (ei->launchfreq)
 			{
-				if (--enemy[i].launchwait == 0)
+				if (--ei->launchwait == 0)
 				{
-					enemy[i].launchwait = enemy[i].launchfreq;
+					ei->launchwait = ei->launchfreq;
 
-					if (enemy[i].launchspecial != 0)
+					if (ei->launchspecial != 0)
 					{
 						/*Type  1 : Must be inline with player*/
-						if (abs(enemy[i].ey - player[0].y) > 5)
+						if (abs(ei->ey - player[0].y) > 5)
 							goto draw_enemy_end;
 					}
 
-					if (enemy[i].aniactive == 2)
+					if (ei->aniactive == 2)
 					{
-						enemy[i].aniactive = 1;
+						ei->aniactive = 1;
 					}
 
-					if (enemy[i].launchtype == 0)
+					if (ei->launchtype == 0)
 						goto draw_enemy_end;
 
-					tempW = enemy[i].launchtype;
+					tempW = ei->launchtype;
 					b = JE_newEnemy(enemyOffset == 50 ? 75 : enemyOffset - 25, tempW, 0);
 
 					/*Launch Enemy Placement*/
@@ -519,10 +536,10 @@ enemy_still_exists:
 						} while (temp == 3);
 						soundQueue[temp] = randomEnemyLaunchSounds[(mt_rand() % 3)];
 
-						if (enemy[i].launchspecial == 1 &&
-						    enemy[i].linknum < 100)
+						if (ei->launchspecial == 1 &&
+						    ei->linknum < 100)
 						{
-							e->linknum = enemy[i].linknum;
+							e->linknum = ei->linknum;
 						}
 					}
 				}
@@ -534,6 +551,385 @@ draw_enemy_end:
 
 	player[0].x += 25;
 }
+
+#if defined(__FGX__) && defined(FGX_SECT)
+void fgx_sect(int k);  /* SCRATCH: fgx_trace.c */
+#define FGX_SECT_MARK(k) fgx_sect(k)
+#else
+#define FGX_SECT_MARK(k) do { } while (0)
+#endif
+#ifdef __FGX__
+/* The first enemy slot from i on that holds a live enemy (enemyAvail 0), or
+ * 100 if none does: a byte scan through [dp],Y, as libc's memchr does, but
+ * here so that no call into the shared libc is made per live enemy. */
+extern char *__asm_p0, *__asm_p1;
+extern int __asm_w0, __asm_w1, __asm_w2;
+
+static JE_integer fgx_next_live_enemy(JE_integer i)
+{
+	if (i >= 100)
+		return 100;
+	__asm_p0 = (char *)enemyAvail;
+	__asm_w0 = i;
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDY __asm_w0",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "@fne_lp",
+	    "LDA [_fcc_fpr0],Y",
+	    "BEQ @fne_out",
+	    "INY",
+	    "CPY #100",
+	    "BCC @fne_lp",
+	    "@fne_out",
+	    "REP #$20",
+	    "MX %00",
+	    "STY __asm_w0"
+	);
+	return __asm_w0;
+}
+
+/* The first enemy slot from i on whose enemy a plain player shot at (sx, sy)
+ * hits, or 100 if none is hit: JE_main's default hit test (the `else' arm
+ * below), run in assembly so that the misses -- nearly every live enemy --
+ * never come back to C.  The C test still runs for each slot returned.
+ *
+ *   enemycycle == 0: |ex + mapoffset - sx| < 25 and |ey - sy - 12| < 29
+ *   otherwise:       |ex + mapoffset - sx| < 13 and |ey - sy -  6| < 15
+ *
+ * |d| < k is tested as (d + k-1) < 2k-1 unsigned, in the 16-bit wrapping
+ * arithmetic fcc uses for the C.  (They differ only at d = -32768, where C's
+ * abs overflows; coordinates never come within 30,000 of it.)
+ *
+ * enemy and enemyAvail are in the program's data bank, which is the data
+ * bank register while fcc code runs: fcc itself addresses both that way.
+ * So X walks enemyAvail as a 16-bit address in that bank, 8 bits wide past
+ * the empty slots; for a live one Y = &enemy[b], b * 138 made of shifts.
+ * The field offsets are fcc's layout of struct JE_SingleEnemyType, checked
+ * on the first call. */
+static void fgx_check_enemy_layout(void)
+{
+	const char *e = (const char *)&enemy[0];
+
+	if ((const char *)&enemy[1] - e != 138 ||
+	    (const char *)&enemy[0].ex - e != 2 ||
+	    (const char *)&enemy[0].ey - e != 4 ||
+	    (const char *)&enemy[0].enemycycle - e != 21 ||
+	    (const char *)&enemy[0].mapoffset - e != 118 ||
+	    ((unsigned long)(const char *)enemy >> 16) != ((unsigned long)(const char *)enemyAvail >> 16))
+	{
+		fprintf(stderr, "tyrian: struct JE_SingleEnemyType is not laid out as fgx_next_hit_enemy expects\n");
+		exit(1);
+	}
+}
+
+/* The live enemies (enemyAvail 0) in slot order, for the hit scan: their
+ * slots, ended by 100, and the address of each one's struct (in the data
+ * bank, as above).  Rebuilt before each pass of the shot loop and whenever an
+ * enemy has been made since (JE_makeEnemy sets fgx_live_dirty: a shot's kill
+ * can spawn one, which the original scan would still reach).  An enemy that
+ * dies is still listed until then; the scan checks enemyAvail itself. */
+int fgx_live_b[101];
+unsigned int fgx_live_y[100];
+bool fgx_live_dirty = true;
+static int fgx_live_pos;
+
+static void fgx_live_rebuild(void)
+{
+	/* In assembly: the loop over all 100 slots was 1.3% of a demo. */
+	__asm(
+	    "STZ _fcc_fpr5",           /* Y: 2 * the number listed */
+	    "LDA #enemy",
+	    "STA _fcc_fpr6",           /* &enemy[e], in the data bank */
+	    "LDX #0",                  /* X: e */
+	    "@lr_lp",
+	    "LDA enemyAvail,X",
+	    "AND #$00FF",
+	    "BNE @lr_skip",
+	    "TXA",
+	    "LDY _fcc_fpr5",
+	    "STA fgx_live_b,Y",
+	    "LDA _fcc_fpr6",
+	    "STA fgx_live_y,Y",
+	    "INY",
+	    "INY",
+	    "STY _fcc_fpr5",
+	    "@lr_skip",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #138",
+	    "STA _fcc_fpr6",
+	    "INX",
+	    "CPX #100",
+	    "BCC @lr_lp",
+	    "LDA #100",
+	    "LDY _fcc_fpr5",
+	    "STA fgx_live_b,Y"         /* the end */
+	);
+	fgx_live_dirty = false;
+	fgx_live_pos = 0;
+}
+
+static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
+{
+	static bool checked = false;
+
+	if (!checked)
+	{
+		fgx_check_enemy_layout();
+		checked = true;
+	}
+	if (i >= 100)
+		return 100;
+	if (fgx_live_dirty)
+		fgx_live_rebuild();
+	if (i == 0)
+		fgx_live_pos = 0;
+	__asm_p0 = (char *)enemyAvail;
+	__asm_w0 = i;
+	__asm_w1 = sx;
+	__asm_w2 = sy;
+	__asm_p1 = (char *)(unsigned long)(fgx_live_pos * 2);
+	__asm(
+	    "LDA __asm_w1",
+	    "STA _fcc_fpr2",           /* sx */
+	    "LDA __asm_w2",
+	    "STA _fcc_fpr2+2",         /* sy */
+	    "LDX __asm_p1",            /* X: 2 * the list position */
+	    "@fh_lp",
+	    "LDA fgx_live_b,X",
+	    "CMP __asm_w0",
+	    "BCC @fh_next",            /* below i (100 is not: it ends the list) */
+	    "CMP #100",
+	    "BCS @fh_none",
+	    "STA _fcc_fpr4",           /* b */
+	    "CLC",
+	    "ADC __asm_p0",
+	    "TAY",
+	    "LDA: 0,Y",                /* enemyAvail[b], still 0? */
+	    "AND #$00FF",
+	    "BNE @fh_next",
+	    "LDY fgx_live_y,X",        /* Y: &enemy[b] */
+	    "LDA 2,Y",                 /* ex */
+	    "CLC",
+	    "ADC 118,Y",               /* + mapoffset */
+	    "SEC",
+	    "SBC _fcc_fpr2",           /* - sx */
+	    "STA _fcc_fpr3+2",         /* dx */
+	    "LDA 21,Y",                /* enemycycle */
+	    "AND #$00FF",
+	    "BNE @fh_small",
+	    "LDA _fcc_fpr3+2",
+	    "CLC",
+	    "ADC #24",
+	    "CMP #49",
+	    "BCS @fh_next",
+	    "LDA 4,Y",                 /* ey */
+	    "SEC",
+	    "SBC _fcc_fpr2+2",
+	    "CLC",
+	    "ADC #16",                 /* -12 + 28 */
+	    "CMP #57",
+	    "BCC @fh_hit",
+	    "BRA @fh_next",
+	    "@fh_small",
+	    "LDA _fcc_fpr3+2",
+	    "CLC",
+	    "ADC #12",
+	    "CMP #25",
+	    "BCS @fh_next",
+	    "LDA 4,Y",
+	    "SEC",
+	    "SBC _fcc_fpr2+2",
+	    "CLC",
+	    "ADC #8",                  /* -6 + 14 */
+	    "CMP #29",
+	    "BCC @fh_hit",
+	    "@fh_next",
+	    "INX",
+	    "INX",
+	    "BRA @fh_lp",
+	    "@fh_none",
+	    "LDA #100",
+	    "STA _fcc_fpr4",
+	    "@fh_hit",
+	    "STX __asm_w1",            /* where the next call goes on from */
+	    "LDA _fcc_fpr4",
+	    "STA __asm_w0"
+	);
+	fgx_live_pos = __asm_w1 >> 1;
+	return __asm_w0;
+}
+
+/* Draw Explosions' update, in assembly (Phase 0 B.4), in one call: for each
+ * explosion in use, in slot order, exactly the C below --
+ *
+ *   if (!fixedPosition) { sprite++; y += explodeMove; }
+ *   else if (followPlayer) { x += explosionFollowAmountX; y += ...Y; }
+ *   y += deltaY;
+ *   if (y > 200 - 14) ttl = 0; else { draw; ttl--; }
+ *
+ * -- in 16-bit int arithmetic, the compare signed.  The slots to be drawn
+ * go to fgx_ex_draw (their ttl already decremented: the draw does not read
+ * it, and draws change no state, so drawing them after is the same); returns
+ * how many.  One call, not one per explosion: the call was most of the cost.  explosions is far (fgx_far.c): _fcc_fpr4 points
+ * at the current Explosion and [dp],Y reads its fields, at fcc's offsets
+ * (ttl 0, x 2, y 4, sprite 6, followPlayer 8, fixedPosition 9, deltaY 10;
+ * 12 bytes), checked on the first call. */
+static int fgx_ex_args[3];
+
+int fgx_ex_draw[MAX_EXPLOSIONS];  /* the slots fgx_explosion_update kept, in order */
+
+static int fgx_explosion_update(void)
+{
+	static bool checked = false;
+
+	if (!checked)
+	{
+		const char *e = (const char *)&explosions[0];
+
+		if (sizeof(Explosion) != 12 ||
+		    (const char *)&explosions[0].ttl != e ||
+		    (const char *)&explosions[0].x - e != 2 ||
+		    (const char *)&explosions[0].y - e != 4 ||
+		    (const char *)&explosions[0].sprite - e != 6 ||
+		    (const char *)&explosions[0].followPlayer - e != 8 ||
+		    (const char *)&explosions[0].fixedPosition - e != 9 ||
+		    (const char *)&explosions[0].deltaY - e != 10 ||
+		    sizeof(explosions[0].followPlayer) != 1 ||
+		    sizeof(explosions[0].fixedPosition) != 1)
+		{
+			fprintf(stderr, "tyrian: Explosion is not laid out as fgx_explosion_update expects\n");
+			exit(1);
+		}
+		checked = true;
+	}
+	fgx_ex_args[0] = explodeMove;
+	fgx_ex_args[1] = explosionFollowAmountX;
+	fgx_ex_args[2] = explosionFollowAmountY;
+	__asm_p0 = (char *)&explosions[0];
+	__asm_p1 = (char *)fgx_ex_args;
+	__asm(
+	    "LDA __asm_p1",
+	    "STA _fcc_fpr1",
+	    "LDA __asm_p1+2",
+	    "STA _fcc_fpr1+2",
+	    "LDA [_fcc_fpr1]",
+	    "STA _fcc_fpr2",           /* explodeMove */
+	    "LDY #2",
+	    "LDA [_fcc_fpr1],Y",
+	    "STA _fcc_fpr2+2",         /* explosionFollowAmountX */
+	    "LDY #4",
+	    "LDA [_fcc_fpr1],Y",
+	    "STA _fcc_fpr3",           /* explosionFollowAmountY */
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "STZ _fcc_fpr5",           /* 2 * the number kept */
+	    "LDY #0",                  /* Y: byte offset of the slot */
+	    "LDX #0",                  /* X: the slot */
+	    "@xs_lp",
+	    "LDA [_fcc_fpr0],Y",
+	    "AND #$00FF",
+	    "BNE @xs_live",
+	    "@xs_next",
+	    "INX",
+	    "CPX #200",                /* MAX_EXPLOSIONS */
+	    "BCC @xs_more",
+	    "BRL @xs_out",
+	    "@xs_more",
+	    "TYA",
+	    "CLC",
+	    "ADC #12",
+	    "TAY",
+	    "BRA @xs_lp",
+	    "@xs_live",
+	    "STY _fcc_fpr3+2",         /* the slot's offset, kept */
+	    "TYA",
+	    "CLC",
+	    "ADC _fcc_fpr0",
+	    "STA _fcc_fpr4",
+	    "LDA _fcc_fpr0+2",
+	    "ADC #0",
+	    "STA _fcc_fpr4+2",         /* _fcc_fpr4: &explosions[slot] */
+	    "LDY #8",
+	    "LDA [_fcc_fpr4],Y",       /* followPlayer | fixedPosition << 8 */
+	    "BIT #$FF00",
+	    "BNE @xs_fixed",
+	    "LDY #6",
+	    "LDA [_fcc_fpr4],Y",
+	    "INC",
+	    "STA [_fcc_fpr4],Y",       /* sprite++ */
+	    "LDY #4",
+	    "LDA [_fcc_fpr4],Y",
+	    "CLC",
+	    "ADC _fcc_fpr2",
+	    "STA [_fcc_fpr4],Y",       /* y += explodeMove */
+	    "BRA @xs_dy",
+	    "@xs_fixed",
+	    "AND #$00FF",
+	    "BEQ @xs_dy",
+	    "LDY #2",
+	    "LDA [_fcc_fpr4],Y",
+	    "CLC",
+	    "ADC _fcc_fpr2+2",
+	    "STA [_fcc_fpr4],Y",       /* x += explosionFollowAmountX */
+	    "LDY #4",
+	    "LDA [_fcc_fpr4],Y",
+	    "CLC",
+	    "ADC _fcc_fpr3",
+	    "STA [_fcc_fpr4],Y",       /* y += explosionFollowAmountY */
+	    "@xs_dy",
+	    "LDY #10",
+	    "LDA [_fcc_fpr4],Y",
+	    "LDY #4",
+	    "CLC",
+	    "ADC [_fcc_fpr4],Y",
+	    "STA [_fcc_fpr4],Y",       /* y += deltaY */
+	    "SEC",
+	    "SBC #187",                /* y > 186, signed: y - 187 >= 0 */
+	    "BVC @xs_nv",
+	    "EOR #$8000",
+	    "@xs_nv",
+	    "SEP #$20",
+	    "MX %10",
+	    "BMI @xs_keep",
+	    "LDA #0",
+	    "STA [_fcc_fpr4]",         /* ttl = 0: not drawn */
+	    "REP #$20",
+	    "MX %00",
+	    "LDY _fcc_fpr3+2",
+	    "BRA @xs_next",
+	    "@xs_keep",
+	    "MX %10",
+	    "LDA [_fcc_fpr4]",
+	    "DEC",
+	    "STA [_fcc_fpr4]",         /* ttl-- */
+	    "REP #$20",
+	    "MX %00",
+	    "TXA",
+	    "PHX",
+	    "LDX _fcc_fpr5",
+	    "STA fgx_ex_draw,X",       /* kept: to be drawn */
+	    "INX",
+	    "INX",
+	    "STX _fcc_fpr5",
+	    "PLX",
+	    "LDY _fcc_fpr3+2",
+	    "BRL @xs_next",
+	    "@xs_out",
+	    "LDA _fcc_fpr5",
+	    "LSR",
+	    "STA __asm_w0"
+	);
+	return __asm_w0;
+}
+#endif
 
 void JE_main(void)
 {
@@ -1108,6 +1504,7 @@ level_loop:
 	/* use game_screen for all the generic drawing functions */
 	VGAScreen = game_screen;
 
+FGX_SECT_MARK(0);
 	/*---------------------------EVENTS-------------------------*/
 	while (eventRec[eventLoc-1].eventtime <= curLoc && eventLoc <= maxEvent)
 		JE_eventSystem();
@@ -1288,6 +1685,11 @@ level_loop:
 	}
 
 	/* Player Shot Images */
+FGX_SECT_MARK(1);
+	TRACE(trace_ev("STAGE pshots"));
+#ifdef __FGX__
+	fgx_live_dirty = true;  /* enemies have come and gone since the last pass */
+#endif
 	for (int z = 0; z < MAX_PWEAPON; z++)
 	{
 		if (shotAvail[z] != 0)
@@ -1299,12 +1701,46 @@ level_loop:
 			JE_word tempX2, tempY2;
 			JE_integer damage;
 			
+#ifdef __FGX__
+			/* An ordinary shot moves in assembly; its outputs come back in
+			 * globals, not through ten pointers (Phase 0 B.4). */
+			const int fgx_r = fgx_player_shot_step(z);
+			if (fgx_r == 0)
+				goto draw_player_shot_loop_end;
+			if (fgx_r == 1)
+			{
+				is_special = fgx_ps_special;
+				tempShotX = fgx_ps_x;
+				tempShotY = fgx_ps_y;
+				damage = fgx_ps_damage;
+				temp2 = fgx_ps_filter;
+				chain = fgx_ps_chain;
+				playerNum = fgx_ps_pnum;
+				if (is_special)
+				{
+					tempX2 = fgx_ps_rw;
+					tempY2 = fgx_ps_rh;
+				}
+			}
+			else
+#endif
 			if (!player_shot_move_and_draw(z, &is_special, &tempShotX, &tempShotY, &damage, &temp2, &chain, &playerNum, &tempX2, &tempY2))
 			{
 				goto draw_player_shot_loop_end;
 			}
 
+#ifdef __FGX__
+			/* The same slots in the same order, but the empty ones are
+			 * skipped in assembly, and for a plain shot so are the live
+			 * enemies it misses, for which the body below does nothing
+			 * (Phase 0 B.4: this loop was the hottest code). */
+			const bool fgx_plain = z != MAX_PWEAPON - 1 && !is_special;
+			for (b = fgx_plain ? fgx_next_hit_enemy(0, tempShotX, tempShotY) : fgx_next_live_enemy(0);
+			     b < 100;
+			     b = fgx_plain ? fgx_next_hit_enemy(b + 1, tempShotX, tempShotY) : fgx_next_live_enemy(b + 1))
+#else
 			for (b = 0; b < 100; b++)
+#endif
 			{
 				if (enemyAvail[b] == 0)
 				{
@@ -1611,6 +2047,7 @@ draw_player_shot_loop_end:
 		player[i].last_y_shot_move = player[i].y;
 	}
 	
+FGX_SECT_MARK(2);
 	/*=================================*/
 	/*=======Collisions Detection======*/
 	/*=================================*/
@@ -1619,8 +2056,11 @@ draw_player_shot_loop_end:
 		if (player[i].is_alive && !endLevel)
 			JE_playerCollide(&player[i], i + 1);
 	
+	TRACE(trace_ev("STAGE player"));
 	if (firstGameOver)
 		JE_mainGamePlayerFunctions();      /*--------PLAYER DRAW+MOVEMENT---------*/
+FGX_SECT_MARK(3);
+	TRACE(trace_ev("STAGE eshots"));
 
 	if (!endLevel)
 	{    /*MAIN DRAWING IS STOPPED STARTING HERE*/
@@ -1630,41 +2070,45 @@ draw_player_shot_loop_end:
 		{
 			if (enemyShotAvail[z] == 0)
 			{
-				enemyShot[z].sxm += enemyShot[z].sxc;
-				enemyShot[z].sx += enemyShot[z].sxm;
+				/* One pointer for the shot: fcc rebuilt &enemyShot[z], a far
+				 * array, for every field (Phase 0 B.4). */
+				EnemyShotType *const es = &enemyShot[z];
 
-				if (enemyShot[z].tx != 0)
+				es->sxm += es->sxc;
+				es->sx += es->sxm;
+
+				if (es->tx != 0)
 				{
-					if (enemyShot[z].sx > player[0].x)
+					if (es->sx > player[0].x)
 					{
-						if (enemyShot[z].sxm > -enemyShot[z].tx)
-							enemyShot[z].sxm--;
+						if (es->sxm > -es->tx)
+							es->sxm--;
 					}
 					else
 					{
-						if (enemyShot[z].sxm < enemyShot[z].tx)
-							enemyShot[z].sxm++;
+						if (es->sxm < es->tx)
+							es->sxm++;
 					}
 				}
 
-				enemyShot[z].sym += enemyShot[z].syc;
-				enemyShot[z].sy += enemyShot[z].sym;
+				es->sym += es->syc;
+				es->sy += es->sym;
 
-				if (enemyShot[z].ty != 0)
+				if (es->ty != 0)
 				{
-					if (enemyShot[z].sy > player[0].y)
+					if (es->sy > player[0].y)
 					{
-						if (enemyShot[z].sym > -enemyShot[z].ty)
-							enemyShot[z].sym--;
+						if (es->sym > -es->ty)
+							es->sym--;
 					}
 					else
 					{
-						if (enemyShot[z].sym < enemyShot[z].ty)
-							enemyShot[z].sym++;
+						if (es->sym < es->ty)
+							es->sym++;
 					}
 				}
 
-				if (enemyShot[z].duration-- == 0 || enemyShot[z].sy > 190 || enemyShot[z].sy <= -14 || enemyShot[z].sx > 275 || enemyShot[z].sx <= 0)
+				if (es->duration-- == 0 || es->sy > 190 || es->sy <= -14 || es->sx > 275 || es->sx <= 0)
 				{
 					enemyShotAvail[z] = true;
 				}
@@ -1673,14 +2117,14 @@ draw_player_shot_loop_end:
 					for (uint i = 0; i < (twoPlayerMode ? 2 : 1); ++i)
 					{
 						if (player[i].is_alive &&
-						    enemyShot[z].sx > player[i].x - (signed)player[i].shot_hit_area_x &&
-						    enemyShot[z].sx < player[i].x + (signed)player[i].shot_hit_area_x &&
-						    enemyShot[z].sy > player[i].y - (signed)player[i].shot_hit_area_y &&
-						    enemyShot[z].sy < player[i].y + (signed)player[i].shot_hit_area_y)
+						    es->sx > player[i].x - (signed)player[i].shot_hit_area_x &&
+						    es->sx < player[i].x + (signed)player[i].shot_hit_area_x &&
+						    es->sy > player[i].y - (signed)player[i].shot_hit_area_y &&
+						    es->sy < player[i].y + (signed)player[i].shot_hit_area_y)
 						{
-							JE_integer tempX = enemyShot[z].sx;
-							JE_integer tempY = enemyShot[z].sy;
-							temp = enemyShot[z].sdmg;
+							JE_integer tempX = es->sx;
+							JE_integer tempY = es->sy;
+							temp = es->sdmg;
 
 							enemyShotAvail[z] = true;
 
@@ -1690,8 +2134,8 @@ draw_player_shot_loop_end:
 							{
 								if ((temp = JE_playerDamage(temp, &player[i])) > 0)
 								{
-									player[i].x_velocity += (enemyShot[z].sxm * temp) / 2;
-									player[i].y_velocity += (enemyShot[z].sym * temp) / 2;
+									player[i].x_velocity += (es->sxm * temp) / 2;
+									player[i].y_velocity += (es->sym * temp) / 2;
 								}
 							}
 
@@ -1701,16 +2145,16 @@ draw_player_shot_loop_end:
 
 					if (enemyShotAvail[z] == false)
 					{
-						if (enemyShot[z].animax != 0)
+						if (es->animax != 0)
 						{
-							if (++enemyShot[z].animate >= enemyShot[z].animax)
-								enemyShot[z].animate = 0;
+							if (++es->animate >= es->animax)
+								es->animate = 0;
 						}
 
-						if (enemyShot[z].sgr >= 500)
-							blit_sprite2(VGAScreen, enemyShot[z].sx, enemyShot[z].sy, spriteSheet12, enemyShot[z].sgr + enemyShot[z].animate - 500);
+						if (es->sgr >= 500)
+							blit_sprite2(VGAScreen, es->sx, es->sy, spriteSheet12, es->sgr + es->animate - 500);
 						else
-							blit_sprite2(VGAScreen, enemyShot[z].sx, enemyShot[z].sy, spriteSheet8, enemyShot[z].sgr + enemyShot[z].animate);
+							blit_sprite2(VGAScreen, es->sx, es->sy, spriteSheet8, es->sgr + es->animate);
 					}
 				}
 
@@ -1745,6 +2189,7 @@ draw_player_shot_loop_end:
 		}
 	}
 
+FGX_SECT_MARK(4);
 	/*-------------------------- Sequenced Explosions -------------------------*/
 	enemyStillExploding = false;
 	for (int i = 0; i < MAX_REPEATING_EXPLOSIONS; i++)
@@ -1788,6 +2233,20 @@ draw_player_shot_loop_end:
 	}
 
 	/*---------------------------- Draw Explosions ----------------------------*/
+#ifdef __FGX__
+	/* The update is fgx_explosion_update's, all slots in one call; what is
+	 * left is the draw, of the slots it kept, in slot order. */
+	const int fgx_n = fgx_explosion_update();
+	for (int k = 0; k < fgx_n; k++)
+	{
+		const Explosion *const ex = &explosions[fgx_ex_draw[k]];
+
+		if (explosionTransparent)
+			blit_sprite2_blend(VGAScreen, ex->x, ex->y, explosionSpriteSheet, ex->sprite + 1);
+		else
+			blit_sprite2(VGAScreen, ex->x, ex->y, explosionSpriteSheet, ex->sprite + 1);
+	}
+#else
 	for (int j = 0; j < MAX_EXPLOSIONS; j++)
 	{
 		if (explosions[j].ttl != 0)
@@ -1819,7 +2278,9 @@ draw_player_shot_loop_end:
 			}
 		}
 	}
+#endif
 
+FGX_SECT_MARK(5);
 	if (!portConfigChange)
 		portConfigDone = true;
 
@@ -1919,6 +2380,7 @@ draw_player_shot_loop_end:
 				else   /*Lightning*/
 					temp3 = fxPlayVol / 2;
 
+				TRACE(trace_ev("SFX %d ch %d", temp, temp2));
 				multiSamplePlay(soundSamples[temp-1], soundSampleCount[temp-1], temp2, temp3);
 
 				soundQueue[temp2] = S_NONE;
@@ -2165,6 +2627,7 @@ draw_player_shot_loop_end:
 #endif
 
 	/** Test **/
+FGX_SECT_MARK(6);
 	JE_drawSP();
 
 	/*Filtration*/
@@ -2173,6 +2636,7 @@ draw_player_shot_loop_end:
 		JE_filterScreen(levelFilter, levelBrightness);
 	}
 
+	TRACE(trace_ev("STAGE hud"));
 	draw_boss_bar();
 
 	JE_inGameDisplays();
@@ -2181,6 +2645,11 @@ draw_player_shot_loop_end:
 
 	if (!playerEndLevel && !skipStarShowVGA)
 	{
+FGX_SECT_MARK(7);
+#if defined(__FGX__) && defined(TYR_CARD)
+		fgx_card_frame();  /* Phase 0 C: the tick's sprites to the card */
+#endif
+		TRACE_CTL(trace_frame(1));
 		if (starShowVGASpecialCode == 1)
 		{
 			showFlipped(VGAScreenSeg, game_screen);
@@ -2292,12 +2761,20 @@ void JE_loadMap(void)
 	JE_byte *ref[3][128]; /* [1..3, 0..127] */
 	char s[256];
 
+#ifdef __FGX__
+	/* FGX: these two are fgx/port/fgx_far.c's, the stack being small */
+#define mapBuf (*fgx_mapBuf_p)
+#define pic_buffer (*fgx_picbuf_p)
+#else
 	JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */
+#endif
 	JE_word bufLoc;
 
 	char buffer[256];
 	int i;
+#ifndef __FGX__
 	Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
+#endif
 	Uint8 *vga, *pic, *vga2; /* screen pointer, 8-bit specific */
 
 	lastCubeMax = cubeMax;
@@ -3102,9 +3579,14 @@ new_game:
 	Then, we'll automatically add S2Ofs to get the exact offset location into
 	the shape table! This makes it VERY FAST! */
 
+	TRACE(trace_dump_level());
 	/*debuginfo('Map file done.');*/
 	/* End of find loop for LEVEL??.DAT */
 }
+#ifdef __FGX__
+#undef mapBuf
+#undef pic_buffer
+#endif
 
 #ifdef WITH_NETWORK
 void networkStartScreen(void)
@@ -3292,7 +3774,7 @@ bool titleScreen(void)
 		while (true)
 		{
 			// Play demo after idle for 30 seconds.
-			if (SDL_GetTicks() - idleStartTick > 30000)
+			if (SDL_GetTicks() - idleStartTick > 30000 TRACE_OR_AUTODEMO)
 			{
 				fade_black(15);
 
@@ -3768,6 +4250,9 @@ Sint16 JE_newEnemy(int enemyOffset, Uint16 eDatI, Sint16 uniqueShapeTableI)
 
 uint JE_makeEnemy(struct JE_SingleEnemyType *enemy, Uint16 eDatI, Sint16 uniqueShapeTableI)
 {
+#ifdef __FGX__
+	fgx_live_dirty = true;  /* the hit scan's list of live enemies */
+#endif
 	uint avail;
 
 	JE_byte shapeTableI;

@@ -36,7 +36,14 @@ struct JE_StarType
 
 static int tempX, tempY;
 static JE_boolean run;
+#ifdef __FGX__
+/* FGX: off the data bank (fgx/port/fgx_far.c) */
+#define star (*fgx_star_p)
+#endif
 static struct JE_StarType star[starlib_MAX_STARS];
+#ifdef __FGX__
+void fgx_far_init_starlib(void) { fgx_star_p = fgx_far_alloc(sizeof(star)); }
+#endif
 
 static JE_byte setup;
 static JE_word stepCounter;

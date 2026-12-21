@@ -4480,11 +4480,14 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 	{
 		if (enemyAvail[z] != 1)
 		{
-			int enemy_screen_x = enemy[z].ex + enemy[z].mapoffset;
+			/* One pointer for the enemy: fcc rebuilt &enemy[z] (z * 138)
+			 * for every field (Phase 0 B.4). */
+			struct JE_SingleEnemyType *const ez = &enemy[z];
+			int enemy_screen_x = ez->ex + ez->mapoffset;
 
-			if (abs(this_player->x - enemy_screen_x) < 12 && abs(this_player->y - enemy[z].ey) < 14)
+			if (abs(this_player->x - enemy_screen_x) < 12 && abs(this_player->y - ez->ey) < 14)
 			{   /*Collide*/
-				int evalue = enemy[z].evalue;
+				int evalue = ez->evalue;
 				if (evalue > 29999)
 				{
 					if (evalue == 30000)  // spawn dragonwing in galaga mode, otherwise just a purple ball
@@ -4705,7 +4708,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 						displayTime = 150;
 					}
 				}
-				else if (enemy[z].scoreitem)
+				else if (ez->scoreitem)
 				{
 					enemyAvail[z] = 1;
 					soundQueue[7] = S_ITEM;
@@ -4775,29 +4778,29 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 					{
 						this_player->cash += evalue;
 					}
-					JE_setupExplosion(enemy_screen_x, enemy[z].ey, 0, enemyDat[enemy[z].enemytype].explosiontype, true, false);
+					JE_setupExplosion(enemy_screen_x, ez->ey, 0, enemyDat[ez->enemytype].explosiontype, true, false);
 				}
 				else if (this_player->invulnerable_ticks == 0 && enemyAvail[z] == 0 &&
-				         (enemyDat[enemy[z].enemytype].explosiontype & 1) == 0) // explosiontype & 1 == 0: not ground enemy
+				         (enemyDat[ez->enemytype].explosiontype & 1) == 0) // explosiontype & 1 == 0: not ground enemy
 				{
-					int armorleft = enemy[z].armorleft;
+					int armorleft = ez->armorleft;
 					if (armorleft > damageRate)
 						armorleft = damageRate;
 
 					JE_playerDamage(armorleft, this_player);
 
 					// player ship gets push-back from collision
-					if (enemy[z].armorleft > 0)
+					if (ez->armorleft > 0)
 					{
-						this_player->x_velocity += (enemy[z].exc * enemy[z].armorleft) / 2;
-						this_player->y_velocity += (enemy[z].eyc * enemy[z].armorleft) / 2;
+						this_player->x_velocity += (ez->exc * ez->armorleft) / 2;
+						this_player->y_velocity += (ez->eyc * ez->armorleft) / 2;
 					}
 
-					int armorleft2 = enemy[z].armorleft;
+					int armorleft2 = ez->armorleft;
 					if (armorleft2 == 255)
 						armorleft2 = 30000;
 
-					temp = enemy[z].linknum;
+					temp = ez->linknum;
 					if (temp == 0)
 						temp = 255;
 
@@ -4806,8 +4809,8 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 					if (armorleft2 > armorleft)
 					{
 						// damage enemy
-						if (enemy[z].armorleft != 255)
-							enemy[z].armorleft -= armorleft;
+						if (ez->armorleft != 255)
+							ez->armorleft -= armorleft;
 						soundQueue[5] = S_ENEMY_HIT;
 					}
 					else

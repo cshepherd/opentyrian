@@ -41,15 +41,29 @@ extern const JE_byte menuHelp[MENU_MAX][11];   /* [1..14, 1..11] */
 #define HELPTEXT_SPECIALNAME_COUNT 9
 #define HELPTEXT_SHIPINFO_COUNT 13
 
+#ifdef __FGX__
+/* FGX: the five big tables live off the data bank (fgx/port/fgx_far.c) and
+ * are named by a pointer to their first row; every use subscripts them. */
+extern char (*helpTxt)[232];   /* rows padded to even: an FCC row pointer strides by an even size; strings are <= 230 */
+extern char (*miscText)[42];
+extern char (*mainMenuHelp)[66];
+extern char (*shipInfo)[2][256];
+extern char (*menuInt)[11][18];
+#define HELPTEXT_HELPTXT_COUNT 39
+#else
 extern char helpTxt[39][231];
-extern char pName[21][16];
 extern char miscText[HELPTEXT_MISCTEXT_COUNT][42];
+extern char mainMenuHelp[HELPTEXT_MAINMENUHELP_COUNT][66];
+extern char shipInfo[HELPTEXT_SHIPINFO_COUNT][2][256];
+extern char menuInt[MENU_MAX+1][11][18];
+#define HELPTEXT_HELPTXT_COUNT COUNTOF(helpTxt)
+#endif
+extern char pName[21][16];
 extern char miscTextB[HELPTEXT_MISCTEXTB_COUNT][HELPTEXT_MISCTEXTB_SIZE];
 extern char keyName[8][18];
 extern char menuText[7][HELPTEXT_MENUTEXT_SIZE];
 extern char outputs[9][31];
 extern char topicName[6][21];
-extern char mainMenuHelp[HELPTEXT_MAINMENUHELP_COUNT][66];
 extern char inGameText[6][21];
 extern char detailLevel[6][13];
 extern char gameSpeedText[5][13];
@@ -62,8 +76,6 @@ extern char specialName[HELPTEXT_SPECIALNAME_COUNT][10];
 extern char destructHelp[25][22];
 extern char weaponNames[17][17];
 extern char destructModeName[DESTRUCT_MODES][13];
-extern char shipInfo[HELPTEXT_SHIPINFO_COUNT][2][256];
-extern char menuInt[MENU_MAX+1][11][18];
 
 void readEncryptedString(File *file, char *dst, size_t size);
 

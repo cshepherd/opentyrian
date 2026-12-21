@@ -16,7 +16,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "trace.h"
 #include "palette.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "file.h"
 #include "keyboard.h"
@@ -30,7 +34,13 @@
 
 static Uint32 rgb_to_yuv(int r, int g, int b);
 
+#ifdef __FGX__
+Palette *palettes;
+#define PALETTES_COUNT 23
+#else
 Palette palettes[23];
+#define PALETTES_COUNT COUNTOF(palettes)
+#endif
 size_t palettesCount = 0;
 
 static Palette palette;
@@ -50,8 +60,8 @@ void loadPals(void)
 	}
 
 	palettesCount = fileGetLength(&file) / (256 * 3);
-	assert(palettesCount == COUNTOF(palettes));
-	palettesCount = MIN(palettesCount, COUNTOF(palettes));
+	assert(palettesCount == PALETTES_COUNT);
+	palettesCount = MIN(palettesCount, PALETTES_COUNT);
 
 	for (size_t p = 0; p < palettesCount; ++p)
 	{
@@ -84,6 +94,10 @@ void loadPals(void)
 
 void set_palette(Palette colors, unsigned int first_color, unsigned int last_color)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_palette_changed();
+#endif
+	TRACE(trace_ev("PAL set %u %u", first_color, last_color));
 	for (uint i = first_color; i <= last_color; ++i)
 	{
 		palette[i] = colors[i];
@@ -94,6 +108,10 @@ void set_palette(Palette colors, unsigned int first_color, unsigned int last_col
 
 void set_colors(SDL_Color color, unsigned int first_color, unsigned int last_color)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_palette_changed();
+#endif
+	TRACE(trace_ev("PAL colors %u %u", first_color, last_color));
 	for (uint i = first_color; i <= last_color; ++i)
 	{
 		palette[i] = color;
@@ -124,6 +142,7 @@ void init_step_fade_solid(int diff[256][3], SDL_Color color, unsigned int first_
 
 void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, unsigned int last_color)
 {
+	TRACE(trace_ev("PAL step %u %u", first_color, last_color));
 	assert(steps > 0);
 	
 	for (unsigned int i = first_color; i <= last_color; i++)
