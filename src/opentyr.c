@@ -907,6 +907,9 @@ int main(int argc, char *argv[])
 	}
 
 	bool doLogos = true;
+#if defined(__FGX__) && defined(TYR_CARD)
+	doLogos = !trace_autodemo;  // the card doesn't show them, and they take half a minute
+#endif
 
 	for (; ; )
 	{

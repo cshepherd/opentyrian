@@ -3680,6 +3680,15 @@ bool titleScreen(void)
 	if (shopSpriteSheet.data == NULL)
 		JE_loadCompShapes(&shopSpriteSheet, '1');  // need mouse pointer sprites
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	// The card doesn't show the title screen: go straight to the demo.
+	if (trace_autodemo)
+	{
+		playDemo = true;
+		return true;
+	}
+#endif
+
 	bool restart = true;
 
 	size_t selectedIndex = MENU_ITEM_NEW_GAME;
