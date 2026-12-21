@@ -1,0 +1,632 @@
+diff --color -ru pristine/src/config_file.c lowered/src/config_file.c
+--- pristine/src/config_file.c	2026-11-01 19:17:03
++++ lowered/src/config_file.c	2026-12-20 15:21:34
+@@ -63,7 +63,7 @@
+ 		CONFIG_STRING_LONG_TAG(string) = is_long;
+ 		
+ 		char *buffer = is_long ?
+-			string.long_buf = malloc((n + 1) * sizeof(char)) :
++			(string.long_buf = malloc((n + 1) * sizeof(char))) :
+ 			string.short_buf;
+ 		if (buffer == NULL)
+ 			config_oom();
+diff --color -ru pristine/src/config_file.h lowered/src/config_file.h
+--- pristine/src/config_file.h	2026-11-01 19:17:03
++++ lowered/src/config_file.h	2026-12-20 15:22:27
+@@ -48,7 +48,7 @@
+  * \param[in] a the fixed-length array
+  * \return the number of elements in the array
+  */
+-#define COUNTOF(a) (sizeof(a) / sizeof(*(a)))
++#define COUNTOF(a) (sizeof(a) / sizeof(a[0]))
+ #endif
+ 
+ /* string type */
+diff --color -ru pristine/src/demo.c lowered/src/demo.c
+--- pristine/src/demo.c	2026-11-01 19:17:03
++++ lowered/src/demo.c	2026-12-20 15:22:28
+@@ -83,7 +83,7 @@
+ 	player[0].items.ship                       = fileReadU8(&demoFile);
+ 	player[0].items.weapon[FRONT_WEAPON].power = fileReadU8(&demoFile);
+ 	player[0].items.weapon[REAR_WEAPON].power  = fileReadU8(&demoFile);
+-	fileReadExactly(&demoFile, (Uint8[3]) { 0, 0, 0 }, 3); // unused
++	{ Uint8 unused_[3]; fileReadExactly(&demoFile, unused_, 3); }
+ 	levelSong                                  = fileReadU8(&demoFile);
+ 
+ 	Uint8 data[2];
+diff --color -ru pristine/src/file.c lowered/src/file.c
+--- pristine/src/file.c	2026-11-01 19:17:03
++++ lowered/src/file.c	2026-12-20 15:21:34
+@@ -60,7 +60,8 @@
+ {
+ 	errno = 0;  // fopen might not set errno
+ 	FILE *f = fopen(path, mode);
+-	return (File) { f, errno, f == NULL };
++	File r = { f, errno, f == NULL };
++	return r;
+ }
+ 
+ bool findDataFiles(void)
+diff --color -ru pristine/src/game_menu.c lowered/src/game_menu.c
+--- pristine/src/game_menu.c	2026-11-01 19:17:03
++++ lowered/src/game_menu.c	2026-12-20 15:22:28
+@@ -110,7 +110,7 @@
+ static const JE_byte itemAvailMap[7] = { 1, 2, 3, 9, 4, 6, 7 };
+ static const JE_word planetX[21] = { 200, 150, 240, 300, 270, 280, 320, 260, 220, 150, 160, 210, 80, 240, 220, 180, 310, 330, 150, 240, 200 };
+ static const JE_word planetY[21] = {  40,  90,  90,  80, 170,  30,  50, 130, 120, 150, 220, 200, 80,  50, 160,  10,  55,  55,  90,  90,  40 };
+-static const uint cube_line_chars = sizeof(*cube->text) - 1;
++static const uint cube_line_chars = sizeof(cube->text[0]) - 1;
+ static const uint cube_line_width = 150;
+ 
+ /*** Functions ***/
+@@ -734,7 +734,7 @@
+ 					newPal = 0;
+ 
+ 					for (temp = 1; temp <= 255 - (3 * 16); temp++)
+-						colors[temp] = palettes[temp2][temp];
++						colors[temp] = palettes_flat[(temp2) * 256 + (temp)];
+ 				}
+ 			}
+ 		}
+@@ -770,8 +770,8 @@
+ 		if (newPal > 0) /* can't reindex this :( */
+ 		{
+ 			curPal = newPal;
+-			memcpy(colors, palettes[newPal - 1], sizeof(colors));
+-			set_palette(palettes[newPal - 1], 0, 255);
++			memcpy(colors, (&palettes_flat[(newPal - 1) * 256]), sizeof(colors));
++			set_palette((&palettes_flat[(newPal - 1) * 256]), 0, 255);
+ 			newPal = 0;
+ 		}
+ 
+@@ -905,7 +905,7 @@
+ 						if (newPal > 0)
+ 						{
+ 							curPal = newPal;
+-							set_palette(palettes[newPal - 1], 0, 255);
++							set_palette((&palettes_flat[(newPal - 1) * 256]), 0, 255);
+ 							newPal = 0;
+ 						}
+ 
+@@ -937,7 +937,7 @@
+ 						if (newPal > 0)
+ 						{
+ 							curPal = newPal;
+-							set_palette(palettes[newPal - 1], 0, 255);
++							set_palette((&palettes_flat[(newPal - 1) * 256]), 0, 255);
+ 							newPal = 0;
+ 						}
+ 
+@@ -1267,7 +1267,7 @@
+ 					memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+ 
+ 					curPal = newPal;
+-					memcpy(colors, palettes[newPal-1], sizeof(colors));
++					memcpy(colors, (&palettes_flat[(newPal-1) * 256]), sizeof(colors));
+ 					JE_showVGA();
+ 					newPal = 0;
+ 					backFromHelp = true;
+diff --color -ru pristine/src/jukebox.c lowered/src/jukebox.c
+--- pristine/src/jukebox.c	2026-11-01 19:17:03
++++ lowered/src/jukebox.c	2026-12-20 15:21:34
+@@ -47,7 +47,7 @@
+ 
+ 	int palette_fade_steps = 15;
+ 
+-	int diff[256][3];
++	int diff[][3];
+ 	init_step_fade_palette(diff, vga_palette, 0, 255);
+ 
+ 	JE_starlib_init();
+diff --color -ru pristine/src/mainint.c lowered/src/mainint.c
+--- pristine/src/mainint.c	2026-11-01 19:17:03
++++ lowered/src/mainint.c	2026-12-20 16:13:48
+@@ -997,7 +997,7 @@
+ 	play_song(26);
+ 
+ 	JE_clr256(VGAScreen);
+-	memcpy(colors, palettes[6-1], sizeof(colors));
++	memcpy(colors, (&palettes_flat[(6-1) * 256]), sizeof(colors));
+ 
+ 	JE_dString(VGAScreen, JE_fontCenter(episode_name[episodeNum], SMALL_FONT_SHAPES), 130, episode_name[episodeNum], SMALL_FONT_SHAPES);
+ 	JE_dString(VGAScreen, JE_fontCenter(miscText[5-1], SMALL_FONT_SHAPES), 185, miscText[5-1], SMALL_FONT_SHAPES);
+@@ -1295,16 +1295,16 @@
+ 	*col = temp;
+ }
+ 
+-void JE_gammaCorrect(Palette *colorBuffer, JE_byte gamma)
++void JE_gammaCorrect(SDL_Color *colorBuffer, JE_byte gamma)
+ {
+ 	int x;
+ 	JE_real r = 1 + (JE_real)gamma / 10;
+ 
+ 	for (x = 0; x < 256; x++)
+ 	{
+-		JE_gammaCorrect_func(&(*colorBuffer)[x].r, r);
+-		JE_gammaCorrect_func(&(*colorBuffer)[x].g, r);
+-		JE_gammaCorrect_func(&(*colorBuffer)[x].b, r);
++		JE_gammaCorrect_func(&colorBuffer[x].r, r);
++		JE_gammaCorrect_func(&colorBuffer[x].g, r);
++		JE_gammaCorrect_func(&colorBuffer[x].b, r);
+ 	}
+ }
+ 
+@@ -1315,8 +1315,8 @@
+ 	{
+ 		keysactive[SDL_SCANCODE_F11] = false;
+ 		gammaCorrection = (gammaCorrection + 1) % 4;
+-		memcpy(colors, palettes[pcxpal[3-1]], sizeof(colors));
+-		JE_gammaCorrect(&colors, gammaCorrection);
++		memcpy(colors, (&palettes_flat[(pcxpal[3-1]) * 256]), sizeof(colors));
++		JE_gammaCorrect(colors, gammaCorrection);
+ 		set_palette(colors, 0, 255);
+ 	}
+ 	return temp;
+@@ -1967,7 +1967,7 @@
+ 
+ 			JE_clr256(VGAScreen);
+ 			JE_showVGA();
+-			memcpy(colors, palettes[0], sizeof(colors));
++			memcpy(colors, (&palettes_flat[(0) * 256]), sizeof(colors));
+ 
+ 			play_song(33);
+ 
+@@ -2381,7 +2381,7 @@
+ 
+ 	fileClose(&file);
+ 
+-	memcpy(colors, palettes[6-1], sizeof(colors));
++	memcpy(colors, (&palettes_flat[(6-1) * 256]), sizeof(colors));
+ 	JE_clr256(VGAScreen);
+ 	JE_showVGA();
+ 	fade_palette(colors, 2, 0, 255);
+diff --color -ru pristine/src/mainint.h lowered/src/mainint.h
+--- pristine/src/mainint.h	2026-11-01 19:17:03
++++ lowered/src/mainint.h	2026-12-20 15:21:33
+@@ -42,7 +42,7 @@
+ void JE_initPlayerData(void);
+ void JE_highScoreScreen(void);
+ void JE_gammaCorrect_func(JE_byte *col, JE_real r);
+-void JE_gammaCorrect(Palette *colorBuffer, JE_byte gamma);
++void JE_gammaCorrect(SDL_Color *colorBuffer, JE_byte gamma);
+ JE_boolean JE_gammaCheck(void);
+ /* void JE_textMenuWait(JE_word *waitTime, JE_boolean doGamma); /!\ In setup.h */
+ void JE_nextEpisode(void);
+diff --color -ru pristine/src/memreader.c lowered/src/memreader.c
+--- pristine/src/memreader.c	2026-11-01 19:17:03
++++ lowered/src/memreader.c	2026-12-20 15:21:34
+@@ -23,14 +23,14 @@
+ 	reader->error |= reader->size < size;
+ 
+ 	if (reader->error)
+-		return (MemReader) { NULL, 0, true };
++		{ MemReader r_ = { NULL, 0, true }; return r_; }
+ 
+ 	const uint8_t *data = reader->data;
+ 
+ 	reader->data += size;
+ 	reader->size -= size;
+ 
+-	return (MemReader) { data, size, false };
++	{ MemReader r_ = { data, size, false }; return r_; }
+ }
+ 
+ void memReaderSkip(MemReader *reader, size_t size)
+diff --color -ru pristine/src/memwriter.c lowered/src/memwriter.c
+--- pristine/src/memwriter.c	2026-11-01 19:17:03
++++ lowered/src/memwriter.c	2026-12-20 15:21:34
+@@ -25,14 +25,14 @@
+ 	writer->error |= writer->size < size;
+ 
+ 	if (writer->error)
+-		return (MemWriter) { NULL, 0, true };
++		{ MemWriter r_ = { NULL, 0, true }; return r_; }
+ 
+ 	uint8_t *data = writer->data;
+ 
+ 	writer->data += size;
+ 	writer->size -= size;
+ 
+-	return (MemWriter) { data, size, false };
++	{ MemWriter r_ = { data, size, false }; return r_; }
+ }
+ 
+ void memWriterSkip(MemWriter *writer, size_t size)
+diff --color -ru pristine/src/opentyr.h lowered/src/opentyr.h
+--- pristine/src/opentyr.h	2026-11-01 19:17:03
++++ lowered/src/opentyr.h	2026-12-20 15:22:27
+@@ -24,7 +24,7 @@
+ #include <stdbool.h>
+ 
+ #ifndef COUNTOF
+-#define COUNTOF(x) (sizeof(x) / sizeof *(x))  // use only on arrays!
++#define COUNTOF(x) (sizeof(x) / sizeof(x[0]))  /* fgx: fcc cannot take sizeof *(e) */
+ #endif
+ 
+ #define MIN(a, b) ((a) < (b) ? (a) : (b))
+diff --color -ru pristine/src/palette.c lowered/src/palette.c
+--- pristine/src/palette.c	2026-11-01 19:17:03
++++ lowered/src/palette.c	2026-12-20 15:21:34
+@@ -30,13 +30,13 @@
+ 
+ static Uint32 rgb_to_yuv(int r, int g, int b);
+ 
+-Palette palettes[23];
++SDL_Color palettes_flat[(23) * 256 + (256)];
+ size_t palettesCount = 0;
+ 
+-static Palette palette;
++static SDL_Color palette[256];
+ Uint32 rgb_palette[256], yuv_palette[256];
+ 
+-Palette colors;
++SDL_Color colors[256];
+ 
+ void loadPals(void)
+ {
+@@ -50,8 +50,8 @@
+ 	}
+ 
+ 	palettesCount = fileGetLength(&file) / (256 * 3);
+-	assert(palettesCount == COUNTOF(palettes));
+-	palettesCount = MIN(palettesCount, COUNTOF(palettes));
++	assert(palettesCount == 23);
++	palettesCount = MIN(palettesCount, 23);
+ 
+ 	for (size_t p = 0; p < palettesCount; ++p)
+ 	{
+@@ -67,9 +67,9 @@
+ 			// bits of the original value instead. This ensures that the value goes to 255 as the original goes
+ 			// to 63.
+ 
+-			palettes[p][i].r = (rgb[0] << 2) | (rgb[0] >> 4);
+-			palettes[p][i].g = (rgb[1] << 2) | (rgb[1] >> 4);
+-			palettes[p][i].b = (rgb[2] << 2) | (rgb[2] >> 4);
++			palettes_flat[(p) * 256 + (i)].r = (rgb[0] << 2) | (rgb[0] >> 4);
++			palettes_flat[(p) * 256 + (i)].g = (rgb[1] << 2) | (rgb[1] >> 4);
++			palettes_flat[(p) * 256 + (i)].b = (rgb[2] << 2) | (rgb[2] >> 4);
+ 		}
+ 	}
+ 	
+@@ -82,7 +82,7 @@
+ 	fileClose(&file);
+ }
+ 
+-void set_palette(Palette colors, unsigned int first_color, unsigned int last_color)
++void set_palette(SDL_Color *colors, unsigned int first_color, unsigned int last_color)
+ {
+ 	for (uint i = first_color; i <= last_color; ++i)
+ 	{
+@@ -102,7 +102,7 @@
+ 	}
+ }
+ 
+-void init_step_fade_palette(int diff[256][3], Palette colors, unsigned int first_color, unsigned int last_color)
++void init_step_fade_palette(int diff[][3], SDL_Color *colors, unsigned int first_color, unsigned int last_color)
+ {
+ 	for (unsigned int i = first_color; i <= last_color; i++)
+ 	{
+@@ -112,7 +112,7 @@
+ 	}
+ }
+ 
+-void init_step_fade_solid(int diff[256][3], SDL_Color color, unsigned int first_color, unsigned int last_color)
++void init_step_fade_solid(int diff[][3], SDL_Color color, unsigned int first_color, unsigned int last_color)
+ {
+ 	for (unsigned int i = first_color; i <= last_color; i++)
+ 	{
+@@ -122,7 +122,7 @@
+ 	}
+ }
+ 
+-void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, unsigned int last_color)
++void step_fade_palette(int diff[][3], int steps, unsigned int first_color, unsigned int last_color)
+ {
+ 	assert(steps > 0);
+ 	
+@@ -143,11 +143,11 @@
+ 	}
+ }
+ 
+-void fade_palette(Palette colors, int steps, unsigned int first_color, unsigned int last_color)
++void fade_palette(SDL_Color *colors, int steps, unsigned int first_color, unsigned int last_color)
+ {
+ 	assert(steps > 0);
+ 	
+-	static int diff[256][3];
++	static int diff[][3];
+ 	init_step_fade_palette(diff, colors, first_color, last_color);
+ 	
+ 	for (; steps > 0; steps--)
+@@ -170,7 +170,7 @@
+ {
+ 	assert(steps > 0);
+ 	
+-	static int diff[256][3];
++	static int diff[][3];
+ 	init_step_fade_solid(diff, color, first_color, last_color);
+ 	
+ 	for (; steps > 0; steps--)
+diff --color -ru pristine/src/palette.h lowered/src/palette.h
+--- pristine/src/palette.h	2026-11-01 19:17:03
++++ lowered/src/palette.h	2026-12-20 15:21:25
+@@ -21,25 +21,25 @@
+ 
+ #include "SDL.h"
+ 
+-typedef SDL_Color Palette[256];
++typedef SDL_Color Palette[256]; /* kept for desktop; fcc uses the explicit forms */
+ 
+-extern Palette palettes[];
++extern SDL_Color palettes_flat[];
+ extern size_t palettesCount;
+ 
+ extern Uint32 rgb_palette[256], yuv_palette[256];
+ 
+-extern Palette colors; // TODO: get rid of this
++extern SDL_Color colors[256]; // TODO: get rid of this
+ 
+ void loadPals(void);
+ 
+-void set_palette(Palette colors, unsigned int first_color, unsigned int last_color);
++void set_palette(SDL_Color *colors, unsigned int first_color, unsigned int last_color);
+ void set_colors(SDL_Color color, unsigned int first_color, unsigned int last_color);
+ 
+-void init_step_fade_palette(int diff[256][3], Palette colors, unsigned int first_color, unsigned int last_color);
+-void init_step_fade_solid(int diff[256][3], SDL_Color color, unsigned int first_color, unsigned int last_color);
+-void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, unsigned int last_color);
++void init_step_fade_palette(int diff[][3], SDL_Color *colors, unsigned int first_color, unsigned int last_color);
++void init_step_fade_solid(int diff[][3], SDL_Color color, unsigned int first_color, unsigned int last_color);
++void step_fade_palette(int diff[][3], int steps, unsigned int first_color, unsigned int last_color);
+ 
+-void fade_palette(Palette colors, int steps, unsigned int first_color, unsigned int last_color);
++void fade_palette(SDL_Color *colors, int steps, unsigned int first_color, unsigned int last_color);
+ void fade_solid(SDL_Color color, int steps, unsigned int first_color, unsigned int last_color);
+ 
+ void fade_black(int steps);
+diff --color -ru pristine/src/picload.c lowered/src/picload.c
+--- pristine/src/picload.c	2026-11-01 19:17:03
++++ lowered/src/picload.c	2026-12-20 15:22:28
+@@ -109,7 +109,7 @@
+ 
+ 	free(image);
+ 
+-	memcpy(colors, palettes[pcxpal[id - 1]], sizeof(colors));
++	memcpy(colors, (&palettes_flat[pcxpal[id - 1] * 256]), sizeof(colors));
+ 
+ 	if (storepal)
+ 		set_palette(colors, 0, 255);
+diff --color -ru pristine/src/sprite.c lowered/src/sprite.c
+--- pristine/src/sprite.c	2026-11-01 19:17:03
++++ lowered/src/sprite.c	2026-12-20 15:21:34
+@@ -819,7 +819,7 @@
+ 
+ void JE_loadMainShapeTables(const char *filename)
+ {
+-	enum { SHP_NUM = 12 };
++#define SHP_NUM 12
+ 	
+ 	File file = dataFileOpen(filename, "rb");
+ 	if (file.error)
+diff --color -ru pristine/src/tyrian2.c lowered/src/tyrian2.c
+--- pristine/src/tyrian2.c	2026-11-01 19:17:03
++++ lowered/src/tyrian2.c	2026-12-20 16:14:55
+@@ -680,7 +680,7 @@
+ 	JE_outText(VGAScreen, 268, twoPlayerMode ? 76 : 118, levelName, 12, 4);
+ 
+ 	JE_showVGA();
+-	JE_gammaCorrect(&colors, gammaCorrection);
++	JE_gammaCorrect(colors, gammaCorrection);
+ 	fade_palette(colors, 50, 0, 255);
+ 
+ 	if (explosionSpriteSheet.data == NULL)
+@@ -2282,22 +2282,33 @@
+ }
+ 
+ /* --- Load Level/Map Data --- */
++/* fgx: JE_loadMap's 64000-byte wipe buffer cannot live on the 65816's bank-0
++ * stack or in the 64 KB data bank; malloc gives a request this size a bank of
++ * its own.  Allocated once, on the first wipe. */
++static Uint8 *fgx_pic_buffer(void)
++{
++	static Uint8 *buf = NULL;
++	if (buf == NULL)
++		buf = malloc(320 * 200);
++	return buf;
++}
++
+ void JE_loadMap(void)
+ {
+ 	JE_DanCShape shape;
+ 
+ 	JE_word x, y;
+ 	JE_integer yy;
+-	JE_word mapSh[3][128]; /* [1..3, 0..127] */
+-	JE_byte *ref[3][128]; /* [1..3, 0..127] */
++	static JE_word mapSh[3][128]; /* [1..3, 0..127] */ /* fgx: off the bank-0 stack */
++	static JE_byte *ref[3][128]; /* [1..3, 0..127] */ /* fgx */
+ 	char s[256];
+ 
+-	JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */
++	static JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */ /* fgx */
+ 	JE_word bufLoc;
+ 
+ 	char buffer[256];
+ 	int i;
+-	Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
++	Uint8 *pic_buffer = fgx_pic_buffer(); /* screen buffer, 8-bit specific */ /* fgx: 64000 B, own bank */
+ 	Uint8 *vga, *pic, *vga2; /* screen pointer, 8-bit specific */
+ 
+ 	lastCubeMax = cubeMax;
+@@ -2655,7 +2666,7 @@
+ 							JE_word tempX = atoi(s + 3);
+ 							if (tempX > 900)
+ 							{
+-								memcpy(colors, palettes[pcxpal[tempX-1 - 900]], sizeof(colors));
++								memcpy(colors, (&palettes_flat[(pcxpal[tempX-1 - 900]) * 256]), sizeof(colors));
+ 								JE_clr256(VGAScreen);
+ 								JE_showVGA();
+ 								fade_palette(colors, 1, 0, 255);
+@@ -2680,7 +2691,7 @@
+ 
+ 							JE_word tempX = atoi(s + 3);
+ 							JE_loadPic(VGAScreen, tempX, false);
+-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
++							memcpy(pic_buffer, VGAScreen->pixels, (320*200));
+ 
+ 							for (int z = 0; z <= 199; z++)
+ 							{
+@@ -2714,7 +2725,7 @@
+ 									break;
+ 							}
+ 
+-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
++							memcpy(VGAScreen->pixels, pic_buffer, (320*200));
+ 						}
+ 						break;
+ 
+@@ -2725,7 +2736,7 @@
+ 
+ 							JE_word tempX = atoi(s + 3);
+ 							JE_loadPic(VGAScreen, tempX, false);
+-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
++							memcpy(pic_buffer, VGAScreen->pixels, (320*200));
+ 
+ 							for (int z = 0; z <= 199; z++)
+ 							{
+@@ -2759,7 +2770,7 @@
+ 									break;
+ 							}
+ 
+-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
++							memcpy(VGAScreen->pixels, pic_buffer, (320*200));
+ 						}
+ 						break;
+ 
+@@ -2770,7 +2781,7 @@
+ 
+ 							JE_word tempX = atoi(s + 3);
+ 							JE_loadPic(VGAScreen, tempX, false);
+-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
++							memcpy(pic_buffer, VGAScreen->pixels, (320*200));
+ 
+ 							for (int z = 0; z <= 318; z++)
+ 							{
+@@ -2799,7 +2810,7 @@
+ 									break;
+ 							}
+ 
+-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
++							memcpy(VGAScreen->pixels, pic_buffer, (320*200));
+ 						}
+ 						break;
+ 
+@@ -2810,7 +2821,7 @@
+ 						}
+ 						JE_clr256(VGAScreen);
+ 						JE_showVGA();
+-						memcpy(colors, palettes[7], sizeof(colors));
++						memcpy(colors, (&palettes_flat[(7) * 256]), sizeof(colors));
+ 						set_palette(colors, 0, 255);
+ 						break;
+ 
+@@ -3422,7 +3433,7 @@
+ 						JE_playSampleNum(V_DATA_CUBE);
+ 
+ 						JE_whoa();
+-						set_colors((SDL_Color) { 0, 0, 0 }, 0, 255);
++						{ SDL_Color fgx_black = { 0, 0, 0 }; set_colors(fgx_black, 0, 255); }  /* fgx: B-9 */
+ 
+ 						newSuperTyrianGame();
+ 						return true;
+diff --color -ru pristine/src/varz.h lowered/src/varz.h
+--- pristine/src/varz.h	2026-11-01 19:17:03
++++ lowered/src/varz.h	2026-12-20 15:21:25
+@@ -119,9 +119,9 @@
+ 
+ typedef JE_byte JE_Map1Buffer[24 * 28 * 13 * 4]; /* [1..24*28*13*4] */
+ 
+-typedef JE_byte *JE_MapType[300][14]; /* [1..300, 1..14] */
+-typedef JE_byte *JE_MapType2[600][14]; /* [1..600, 1..14] */
+-typedef JE_byte *JE_MapType3[600][15]; /* [1..600, 1..15] */
++ /* [1..300, 1..14] */
++ /* [1..600, 1..14] */
++ /* [1..600, 1..15] */
+ 
+ struct JE_EventRecType
+ {
+@@ -134,7 +134,7 @@
+ 
+ struct JE_MegaDataType1
+ {
+-	JE_MapType mainmap;
++	JE_byte *mainmap[300][14];
+ 	struct
+ 	{
+ 		JE_DanCShape sh;
+@@ -145,7 +145,7 @@
+ 
+ struct JE_MegaDataType2
+ {
+-	JE_MapType2 mainmap;
++	JE_byte *mainmap[600][14];
+ 	struct
+ 	{
+ 		JE_byte nothing[3]; /* [1..3] */
+@@ -157,7 +157,7 @@
+ 
+ struct JE_MegaDataType3
+ {
+-	JE_MapType3 mainmap;
++	JE_byte *mainmap[600][15];
+ 	struct
+ 	{
+ 		JE_byte nothing[3]; /* [1..3] */
+diff --color -ru pristine/src/vga_palette.c lowered/src/vga_palette.c
+--- pristine/src/vga_palette.c	2026-11-01 19:17:03
++++ lowered/src/vga_palette.c	2026-12-20 15:21:34
+@@ -2,7 +2,7 @@
+ 
+ // only used for the jukebox
+ 
+-Palette vga_palette =
++SDL_Color vga_palette[256] =
+ {
+ 	{  0,   0,   0}, {  0,   0, 168}, {  0, 168,   0}, {  0, 168, 168},
+ 	{168,   0,   0}, {168,   0, 168}, {168,  84,   0}, {168, 168, 168},
+diff --color -ru pristine/src/vga_palette.h lowered/src/vga_palette.h
+--- pristine/src/vga_palette.h	2026-11-01 19:17:03
++++ lowered/src/vga_palette.h	2026-12-20 15:21:25
+@@ -3,6 +3,6 @@
+ 
+ #include "palette.h"
+ 
+-extern Palette vga_palette;
++extern SDL_Color vga_palette[256];
+ 
+ #endif // VGA_PALETTE_H
+diff --color -ru pristine/src/video_scale.h lowered/src/video_scale.h
+--- pristine/src/video_scale.h	2026-11-01 19:17:03
++++ lowered/src/video_scale.h	2026-12-20 15:21:25
+@@ -28,7 +28,8 @@
+ struct Scalers
+ {
+ 	int width, height;
+-	ScalerFunction scaler16, scaler32;
++	ScalerFunction scaler16;
++	ScalerFunction scaler32;
+ 	const char *name;
+ };
+ 
+diff --color -ru pristine/src/xmas.c lowered/src/xmas.c
+--- pristine/src/xmas.c	2026-11-01 19:17:03
++++ lowered/src/xmas.c	2026-12-20 15:21:34
+@@ -138,7 +138,7 @@
+ 			{
+ 				mouseCursor = MOUSE_POINTER_NORMAL;
+ 
+-				fade_palette(palettes[0], 10, 0, 255);
++				fade_palette((&palettes_flat[(0) * 256]), 10, 0, 255);
+ 
+ 				restart = false;
+ 			}

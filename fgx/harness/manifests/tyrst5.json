@@ -1,0 +1,23 @@
+{
+ "name": "tyrst5",
+ "description": "scratch: OpenTyrian demos 1-5, headless build, per-tick state logs and timings",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 3000,
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "/tmp/scratch/tyr/st5/rt.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ]
+}

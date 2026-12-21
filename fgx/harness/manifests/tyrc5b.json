@@ -1,0 +1,32 @@
+{
+ "name": "tyrc5b",
+ "description": "scratch: OpenTyrian demos 1-5 with sprites on the card, timing (12 MHz)",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 4800,
+ "console_cols": 160,
+ "mame_slots": [
+  "-sl3",
+  "a2fpga",
+  "-snapview",
+  "native",
+  "-snapsize",
+  "1280x720"
+ ],
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "/tmp/scratch/tyr/cardrun/rt5.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+trace /tmp/scratch/tyr/traces/demo4.txt  scale 1  cache 1400 tiles  frames 1733
+per frame                median      p95      p99      max     mean
+objects                      67      136      170      208     71.2
+descriptors                  67      136      170      208     71.2
+worst_line_strips            16       41       49       76     19.1
+frame_pattern_tiles          33       52       60       74     33.5
+new_pattern_tiles             0        2        5        9      0.2
+dirty_descriptors            66      132      167      201     69.8
+bg1_dy                        3        4        4        4      3.0
+bg1_dx                        0        1        1        4      0.2
+bg2_dy                        0        0        0        0      0.0
+bg3_dy                        0        0        0        0      0.0
+palette_entries               0        0        0        0      0.0
+screen_reads                 11       70       97      123     19.1
+recoloured                    0        4        8       12      0.5
+sfx                           0        3        4        5      0.7
+text_chars                   14       14       14       14     13.5
+text_shadows                 26       26       26       26     23.8
+hud_px                        0       56     1089     2525     42.2
+playfield_prims_px            0      432      648      756     70.1
+distinct sprite patterns 382, 402 tiles
+frames over 256 descriptors 0, over 64 strips on a line 1
+layer sets: 123 1733
+sound effects: 1147 events, 10 distinct samples: 1:191 3:286 4:197 8:135 9:45 11:3 18:7 26:266 27:16 33:1
+bg2 blended frames 0
+effects: update_and_draw_starfield 1733, value_filter 14
+draw orders (top 6):
+     57  BG1 E50 E100 BG2 E25 BG3 E75 pshots player spr4 eshots hud
+     28  BG1 E50 spr4 E100 BG2 E25 BG3 E75 pshots player spr4 eshots hud
+     10  BG1 E50 spr4 E100 BG2 E25 BG3 E75 pshots spr22 player spr4 eshots hud
+     10  BG1 E50 spr16 E100 spr20 BG2 E25 BG3 E75 pshots spr2 player spr4 eshots hud
+      8  BG1 E50 spr16 E100 spr28 BG2 E25 BG3 E75 pshots player spr4 eshots hud
+      7  BG1 E50 spr32 E100 spr30 BG2 E25 BG3 E75 pshots player spr4 eshots hud

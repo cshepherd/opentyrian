@@ -1,0 +1,31 @@
+{
+ "name": "tyrprof",
+ "description": "scratch: run OpenTyrian demo 1 from the tyrian/fcc worktree and record frame timings",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 1200,
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "/tmp/scratch/tyr/img/rt.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ],
+ "memory_regions": [
+  {
+   "name": "trace",
+   "addr_hex": "6F3D9B",
+   "len": 12
+  }
+ ],
+ "pc_sample": true
+}

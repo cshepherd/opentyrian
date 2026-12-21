@@ -1,0 +1,32 @@
+--- a/toolchain/src/cc/parse_stmt.c	2026-12-20 11:25:14
++++ fccx/cc/parse_stmt.c	2026-12-20 15:18:18
+@@ -3663,7 +3663,18 @@
+     int tmp_init[16];
+     int n_init = 0;
+     /* init (optional) */
+-    if (g_cur.kind == TOK_INT_KW || g_cur.kind == TOK_CHAR_KW ||
++    int for_decl_done = 0;
++    if (g_cur.kind == TOK_UNION_KW || g_cur.kind == TOK_STRUCT_KW ||
++        g_cur.kind == TOK_FLOAT_KW || g_cur.kind == TOK_ENUM_KW ||
++        (g_cur.kind == TOK_IDENT &&
++         (typedefs_lookup(g_cur.id_ptr, g_cur.id_len) >= 0 ||
++          is_type_modifier_ident(g_cur.id_ptr, g_cur.id_len)))) {
++        /* scratch experiment: any declaration in for-init, through build_decl
++         * (which consumes the ';'). */
++        TypeSpec t = parse_type_spec();
++        tmp_init[n_init++] = build_decl(t);
++        for_decl_done = 1;
++    } else if (g_cur.kind == TOK_INT_KW || g_cur.kind == TOK_CHAR_KW ||
+         g_cur.kind == TOK_LONG_KW) {
+         /* C99 form: for (int i = 0; ...).  Register the local at build;
+          * the assignment (if any) becomes an init node. */
+@@ -3699,7 +3710,8 @@
+             tmp_init[n_init++] = build_for_init_or_step();
+         }
+     }
+-    expect(TOK_SEMI, "';'");
++    if (!for_decl_done)
++        expect(TOK_SEMI, "';'");
+     /* cond (optional; empty == always true) */
+     int cond = -1;
+     if (g_cur.kind != TOK_SEMI)

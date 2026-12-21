@@ -1,0 +1,23 @@
+{
+ "name": "tyrt5b",
+ "description": "scratch: OpenTyrian demos 1-5 timing, no state log",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 6600,
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "/tmp/scratch/tyr/t5/rt.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ]
+}

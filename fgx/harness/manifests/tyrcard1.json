@@ -1,0 +1,38 @@
+{
+ "name": "tyrcard1",
+ "description": "scratch: OpenTyrian demo 1 drawing its sprites on the card (Phase 0 C)",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 1500,
+ "console_cols": 160,
+ "mame_slots": [
+  "-sl3",
+  "a2fpga",
+  "-snapview",
+  "native",
+  "-snapsize",
+  "1280x720"
+ ],
+ "png_snaps": {
+  "s40": 2400,
+  "s80": 4800,
+  "s80": 4800,
+  "s100": 6000
+ },
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "/tmp/scratch/tyr/cardrun/rt1.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ]
+}

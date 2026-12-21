@@ -1,0 +1,52 @@
+OK   animlib
+OK   arg_parse
+OK   backgrnd
+OK   config_file
+OK   config
+OK   demo
+FAIL destruct | src/destruct.c:1659:35: error: expected ')'
+OK   editship
+OK   episodes
+OK   file
+OK   font
+OK   fonthand
+FAIL game_menu | src/game_menu.c:1542:10: error: case label must be int/char literal or enum constant
+OK   helptext
+FAIL joystick | src/joystick.c:224:8: error: no such field
+FAIL jukebox | src/jukebox.c:122:12: error: 'KMOD_SHIFT' undeclared
+FAIL keyboard | src/keyboard.c:40:37: error: expected integer constant in initializer
+OK   lds_play
+FAIL logging | src/logging.c:61:2: error: expected '=' or '(' after identifier
+FAIL loudness | src/loudness.c:90:15: error: 'AUDIO_S16SYS' undeclared
+OK   lvllib
+OK   lvlmast
+OK   mainint
+OK   memreader
+OK   memwriter
+FAIL menus | src/menus.c:556:29: error: 'KMOD_SHIFT' undeclared
+OK   mouse
+OK   mtrand
+OK   musmast
+OK   network
+FAIL nortsong | src/nortsong.c:179:48: error: no such field
+OK   nortvars
+FAIL opentyr | src/opentyr.c:144:3: error: char* field init: need string, 0, &global, or a global name
+FAIL opl | src/opl.c:290:2: error: double initializer must be a numeric literal
+OK   palette
+OK   params
+OK   pcxload
+OK   pcxmast
+OK   picload
+OK   player
+OK   shots
+OK   sndmast
+OK   sprite
+FAIL starlib | src/starlib.c:160:11: error: 'KMOD_SHIFT' undeclared
+FAIL tyrian2 | src/tyrian2.c:2299:7: error: too many local slots (max 6144)
+OK   varz
+OK   vga_palette
+OK   vga256d
+FAIL video_scale_hqNx | 
+OK   video_scale
+OK   video
+OK   xmas

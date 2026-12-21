@@ -1,0 +1,52 @@
+FAIL animlib | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   arg_parse
+FAIL backgrnd | src/backgrnd.c:69:50: error: unknown type name
+FAIL config_file | src/config_file.c:67:20: error: expected ':' in ternary
+FAIL config | src/varz.h:122:33: error: multidimensional array typedef not yet supported
+FAIL demo | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL destruct | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   editship
+OK   episodes
+FAIL file | src/file.c:64:16: error: expected expression
+OK   font
+OK   fonthand
+FAIL game_menu | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL helptext | src/helptext.c:391:1: error: 3D+ partial decay not supported (use full chain)
+FAIL joystick | src/joystick.c:224:8: error: no such field
+FAIL jukebox | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL keyboard | src/keyboard.c:40:37: error: expected integer constant in initializer
+OK   lds_play
+FAIL logging | src/logging.c:61:2: error: expected '=' or '(' after identifier
+FAIL loudness | src/loudness.c:90:15: error: 'AUDIO_S16SYS' undeclared
+OK   lvllib
+OK   lvlmast
+FAIL mainint | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL memreader | src/memreader.c:27:22: error: expected expression
+FAIL memwriter | src/memwriter.c:29:22: error: expected expression
+FAIL menus | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   mouse
+OK   mtrand
+OK   musmast
+FAIL network | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL nortsong | src/nortsong.c:179:48: error: no such field
+OK   nortvars
+FAIL opentyr | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL opl | src/opl.c:290:2: error: double initializer must be a numeric literal
+FAIL palette | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL params | src/params.c:48:3: error: expected expression
+FAIL pcxload | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   pcxmast
+FAIL picload | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   player
+FAIL shots | src/varz.h:122:33: error: multidimensional array typedef not yet supported
+OK   sndmast
+FAIL sprite | src/sprite.c:823:23: error: expected declarator name
+FAIL starlib | src/starlib.c:160:11: error: 'KMOD_SHIFT' undeclared
+FAIL tyrian2 | src/varz.h:122:33: error: multidimensional array typedef not yet supported
+FAIL varz | src/varz.h:122:33: error: multidimensional array typedef not yet supported
+FAIL vga_palette | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+OK   vga256d
+FAIL video_scale_hqNx | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
+FAIL video_scale | src/video_scale.h:31:25: error: expected ';' after fn-ptr field
+FAIL video | src/video_scale.h:31:25: error: expected ';' after fn-ptr field
+FAIL xmas | src/palette.h:26:16: error: a pointer to or an array of an array typedef is not supported
