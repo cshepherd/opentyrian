@@ -1516,6 +1516,11 @@ void fgx_card_frame(void)
 
 /* bytes 6-7: size 0 (12x14 in one tile) or 5 (2x2 tiles), and the mode */
 #define FGXC_K(k) "LDA #" k
+/* A filter (hue | shade to OR in) as the recolour mode's byte 7.  The card ORs
+ * in 8 and 1, its bits 3 and 2: the 9 of ice and of the zinglon's flash. */
+#define FGXC_F(fn) \
+	"LDA " FGXC_AT(24, fn), "AND #$0001", "ASL", "ASL", "STA _fcc_tmp_b", \
+	"LDA " FGXC_AT(24, fn), "AND #$00F8", "ORA _fcc_tmp_b", "ORA #$0003", "XBA"
 
 void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
@@ -1605,12 +1610,12 @@ void blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprit
 
 void blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
-	FGXC_S2(blit_sprite2_filter, 0, "LDA " FGXC_AT(24, blit_sprite2_filter), "AND #$00F0", "ORA #$0003", "XBA", "ORA #0");
+	FGXC_S2(blit_sprite2_filter, 0, FGXC_F(blit_sprite2_filter), "ORA #0");
 }
 
 void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
-	FGXC_S2(blit_sprite2_filter_clip, 0, "LDA " FGXC_AT(24, blit_sprite2_filter_clip), "AND #$00F0", "ORA #$0003", "XBA", "ORA #0");
+	FGXC_S2(blit_sprite2_filter_clip, 0, FGXC_F(blit_sprite2_filter_clip), "ORA #0");
 }
 
 void blit_sprite2x2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
@@ -1635,12 +1640,12 @@ void blit_sprite2x2_darken(SDL_Surface *surface, int x, int y, Sprite2_array spr
 
 void blit_sprite2x2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
-	FGXC_S2(blit_sprite2x2_filter, 1, "LDA " FGXC_AT(24, blit_sprite2x2_filter), "AND #$00F0", "ORA #$0003", "XBA", "ORA #5");
+	FGXC_S2(blit_sprite2x2_filter, 1, FGXC_F(blit_sprite2x2_filter), "ORA #5");
 }
 
 void blit_sprite2x2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
-	FGXC_S2(blit_sprite2x2_filter_clip, 1, "LDA " FGXC_AT(24, blit_sprite2x2_filter_clip), "AND #$00F0", "ORA #$0003", "XBA", "ORA #5");
+	FGXC_S2(blit_sprite2x2_filter_clip, 1, FGXC_F(blit_sprite2x2_filter_clip), "ORA #5");
 }
 
 #endif
