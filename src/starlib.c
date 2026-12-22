@@ -68,7 +68,7 @@ static JE_byte pColor;
 
 bool starLibMain(KeyboardInput *const keyboardInput)  // FKA StarLib.Main
 {
-	int off;
+	Sint32 off;
 	JE_word i;
 	JE_integer tempZ;
 	JE_byte tempCol;
@@ -87,10 +87,10 @@ bool starLibMain(KeyboardInput *const keyboardInput)  // FKA StarLib.Main
 		surf = VGAScreen->pixels;
 
 		/* Calculate the offset to where we wish to draw */
-		off = (stars->lastX)+(stars->lastY)*320;
+		off = (stars->lastX)+(Sint32)(stars->lastY)*320;
 
 		/* We don't want trails in our star field.  Erase the old graphic */
-		if (off >= 640 && off < (320*200)-640)
+		if (off >= 640 && off < (Sint32)320 * 200 - 640)
 		{
 			surf[off] = 0; /* Shade Level 0 */
 
@@ -137,7 +137,7 @@ bool starLibMain(KeyboardInput *const keyboardInput)  // FKA StarLib.Main
 				tempCol = pColor+((tempZ >> 4) & 31);
 
 			/* Draw the pixel! */
-			if (off >= 640 && off < (320*200)-640)
+			if (off >= 640 && off < (Sint32)320 * 200 - 640)
 			{
 				surf[off] = tempCol;
 

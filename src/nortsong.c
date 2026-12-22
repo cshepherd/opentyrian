@@ -72,7 +72,7 @@ void setFrameCount(JE_word frameCount)  // FKA NortSong.frameCount
 	else if (-diff >= framePeriod)
 		frameCountEnd = now + (Uint32)-diff % framePeriod;
 
-	frameCountEnd += frameCount * framePeriod;
+	frameCountEnd += (Uint32)frameCount * framePeriod;
 }
 
 void setFrameCount2(JE_word frameCount2)  // FKA NortSong.frameCount2
@@ -85,7 +85,7 @@ void setFrameCount2(JE_word frameCount2)  // FKA NortSong.frameCount2
 	else if (-diff >= framePeriod)
 		frameCount2End = now + (Uint32)-diff % framePeriod;
 
-	frameCount2End += frameCount2 * framePeriod;
+	frameCount2End += (Uint32)frameCount2 * framePeriod;
 }
 
 Uint32 getFrameCountTicks(void)

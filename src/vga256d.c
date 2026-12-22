@@ -61,7 +61,7 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1
 	    c < surface->pitch && d < surface->h)
 	{
 		Uint8 *vga = surface->pixels;
-		int i;
+		unsigned int i;  // up to 64,000
 
 		/* Top line */
 		memset(&vga[b * surface->pitch + a], e, c - a + 1);
@@ -70,13 +70,13 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1
 		memset(&vga[d * surface->pitch + a], e, c - a + 1);
 
 		/* Left line */
-		for (i = (b + 1) * surface->pitch + a; i < (d * surface->pitch + a); i += surface->pitch)
+		for (i = (b + 1) * surface->pitch + a; i < (unsigned int)(d * surface->pitch + a); i += surface->pitch)
 		{
 			vga[i] = e;
 		}
 
 		/* Right line */
-		for (i = (b + 1) * surface->pitch + c; i < (d * surface->pitch + c); i += surface->pitch)
+		for (i = (b + 1) * surface->pitch + c; i < (unsigned int)(d * surface->pitch + c); i += surface->pitch)
 		{
 			vga[i] = e;
 		}
@@ -101,11 +101,12 @@ void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2
 	    c < surface->pitch && d < surface->h)
 	{
 		Uint8 *vga = surface->pixels;
-		int i, j, width;
+		unsigned int i;  // up to 64,000
+		int j, width;
 
 		width = c - a + 1;
 
-		for (i = b * surface->pitch + a; i <= d * surface->pitch + a; i += surface->pitch)
+		for (i = b * surface->pitch + a; i <= (unsigned int)(d * surface->pitch + a); i += surface->pitch)
 		{
 			for (j = 0; j < width; j++)
 			{
@@ -126,11 +127,12 @@ void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x
 	    c < surface->pitch && d < surface->h)
 	{
 		Uint8 *vga = surface->pixels;
-		int i, j, width;
+		unsigned int i;  // up to 64,000
+		int j, width;
 
 		width = c-a+1;
 
-		for (i = b * surface->pitch + a; i <= d * surface->pitch + a; i += surface->pitch)
+		for (i = b * surface->pitch + a; i <= (unsigned int)(d * surface->pitch + a); i += surface->pitch)
 		{
 			for (j = 0; j < width; j++)
 			{
