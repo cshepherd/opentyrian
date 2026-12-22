@@ -1018,10 +1018,18 @@ int fgx_shot_run(int z, int *how)
 	    "BRL @sr_out",
 	    /* is it an ordinary one?  Nothing is changed until that is known. */
 	    "@sr_one",
-	    "LDA |$0025,X",            /* playerNumber | aimAtEnemy << 8 */
+	    "LDA |$0025,X",            /* playerNumber */
+	    "AND #$00FF",
 	    "DEC",
 	    "CMP #2",
 	    "BCS @sr_bail",
+	    "LDA |$0026,X",            /* aimAtEnemy | aimDelay << 8 */
+	    "BIT #$00FF",
+	    "BEQ @sr_noaim",
+	    "AND #$FF00",
+	    "CMP #$0100",              /* it turns to its enemy this tick */
+	    "BEQ @sr_bail",
+	    "@sr_noaim",
 	    "LDA _fcc_fpr4",
 	    "CMP #255",
 	    "BCS @sr_bail",
@@ -1093,6 +1101,7 @@ int fgx_shot_run(int z, int *how)
 	    "@sr_xf",
 	    "BNE @sr_x120",
 	    "LDA |$0025,X",
+	    "AND #$00FF",
 	    "DEC",
 	    "ASL",
 	    "ASL",
@@ -1110,6 +1119,7 @@ int fgx_shot_run(int z, int *how)
 	    "BNE @sr_y",
 	    "@sr_x120",
 	    "LDA |$0025,X",
+	    "AND #$00FF",
 	    "DEC",
 	    "ASL",
 	    "ASL",
@@ -1127,6 +1137,7 @@ int fgx_shot_run(int z, int *how)
 	    "BNE @sr_y",
 	    "@sr_yf",
 	    "LDA |$0025,X",
+	    "AND #$00FF",
 	    "DEC",
 	    "ASL",
 	    "ASL",
@@ -1244,8 +1255,16 @@ int fgx_shot_run(int z, int *how)
 	    "ADC #6",
 	    "LDY _fcc_fpr5+2",
 	    "STA |$0002,Y",
-	    /* if (++shotAni == shotAniMax) shotAni = 0 */
+	    /* if (aimAtEnemy) aimDelay--; */
 	    "@sr_ani",
+	    "LDA |$0026,X",
+	    "BIT #$00FF",
+	    "BEQ @sr_na",
+	    "SEC",
+	    "SBC #$0100",
+	    "STA |$0026,X",
+	    "@sr_na",
+	    /* if (++shotAni == shotAniMax) shotAni = 0 */
 	    "LDA |$001E,X",
 	    "INC",
 	    "CMP |$0020,X",

@@ -241,7 +241,6 @@ static struct state
 	const Uint8 *pending[NSHEET];     /* loaded but not yet looked at */
 	Uint16 *shapes[SPRITE_TABLES_MAX];
 	Uint16 key1[NKEY], key2[NKEY], key_tile[NKEY];
-	Uint16 star_row[512];            /* by position / 256: 320 * y, y */
 	unsigned off[3];                 /* each layer's map row, as an offset */
 	int row[3];                      /*   and as a number */
 	Uint8 places[13];                /* $0158-$0164 */
@@ -1257,41 +1256,87 @@ void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes,
 	}
 }
 
-/* Behind them all, seen where layer 1 is colour 0. */
-void fgx_card_stars(void)
+/* The stars, moved and drawn from the last to the first: position += (speed +
+ * move) * 320, mod 2^16, and those above row 177 drawn at x 23 to 288.  Each
+ * is kept as its row and column past the table, in the table's bank, and
+ * goes back to starfield_stars only when fgx_card_stars_sync() is called for
+ * the state log: a move is then an addition, and a wrap 205 rows less, 64
+ * columns more.  Ten bytes a star: row, rows a tick, x on the card (0: not in
+ * the picture), tile | show, column.  False if it is not for this to do. */
+#define STAR_AT (MAXDESC * 16)
+static int star_move;
+bool fgxc_stars_kept;              /* the rows and columns are the truth */
+
+void fgx_card_stars_sync(void)
 {
-	if (!on)
+	int i;
+	const int *s = (const int *)(tbl + STAR_AT);
+
+	if (!fgxc_stars_kept)
 		return;
-	__asm_p0 = (char *)&starfield_stars[0];
-	fc_pa = (char *)st->star_row;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDA fc_pa", "STA _fcc_fpr2", "LDA fc_pa+2", "STA _fcc_fpr2+2",
-	    "LDA fgxc_p", "STA _fcc_fpr1", "LDA fgxc_p+2", "STA _fcc_fpr1+2",
-	    "LDX #594",                /* the last star's colour: 99 * 6 */
+	for (i = 0; i < MAX_STARS; i++, s += 5)
+		starfield_stars[i].position = (Uint16)s[0] * 320 + s[4];
+}
+
+bool fgx_card_stars(int move)
+{
+	int i, x;
+	int *s = (int *)(tbl + STAR_AT);
+
+	if (!on || move < 0 || move > 90)
+		return false;
+	if (!fgxc_stars_kept || move != star_move)
+	{
+		for (i = 0; i < MAX_STARS; i++, s += 5)
+		{
+			if (!fgxc_stars_kept)
+			{
+				s[0] = starfield_stars[i].position / 320;
+				s[4] = x = starfield_stars[i].position % 320;
+				s[2] = x >= 23 && x < 289 ? x + FIELD_X - 1 : 0;
+				s[3] = (starfield_stars[i].color & 0x0F) | 0x9EF0;
+			}
+			s[1] = starfield_stars[i].speed + move;
+		}
+		star_move = move;
+		fgxc_stars_kept = true;
+	}
+	__asm_p0 = (char *)tbl;
+	/* _fcc_fpr0: the first star, an entry past the table's last.  X: the
+	 * star; Y: the next entry.  Always-taken conditional jumps for BRA: past
+	 * one, stack_check.py stops counting. */
+	__asm("LDA __asm_p0", "CLC", "ADC #4096", "STA _fcc_fpr0",
+	    "CLC", "ADC #990", "TAX",
+	    "LDA __asm_p0", "SEC", "SBC #8", "STA _fcc_fpr0+2",
+	    "LDA fgxc_p", "SEC", "SBC #8", "TAY",
+	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@cs_l",
-	    "LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @cs_out",
-	    "TXY", "INY", "INY",
-	    "LDA [_fcc_fpr0],Y", "CMP #56640", "BCS @cs_n",   /* 177 rows */
-	    "STA fc_x", "XBA", "AND #$00FF", "ASL", "ASL", "TAY",
-	    "LDA fc_x", "SEC", "SBC [_fcc_fpr2],Y", "STA fc_x",
-	    "INY", "INY", "LDA [_fcc_fpr2],Y", "TAY",
-	    "LDA fc_x", "CMP #320", "BCC @cs_y",
-	    "SBC #320", "INY",
-	    "@cs_y",
-	    "CMP #23", "BCC @cs_n", "CMP #289", "BCS @cs_n",
-	    "ADC #135", "STA fc_x",    /* + FIELD_X - 1; carry is clear */
-	    "TYA", "CLC", "ADC #79", "STA fc_y",
-	    "TXY", "LDA [_fcc_fpr0],Y", "AND #$000F", "ORA #$9EF0", "STA fc_t",
-	    "LDA _fcc_fpr1", "SEC", "SBC #8", "STA _fcc_fpr1",
-	    "LDA fc_x", "STA [_fcc_fpr1]",
-	    "LDY #2", "LDA fc_y", "STA [_fcc_fpr1],Y",
-	    "INY", "INY", "LDA fc_t", "STA [_fcc_fpr1],Y",
-	    "INY", "INY", "LDA #0", "STA [_fcc_fpr1],Y",
-	    "INC fgxc_n",
+	    "LDA |$0000,X", "CLC", "ADC |$0002,X", "CMP #204", "BCS @cs_w", "STA |$0000,X",
+	    "@cs_c", "CMP #177", "BCS @cs_n",
+	    "ADC #79",                 /* + FIELD_Y - 1; carry is clear */
+	    "CPY _fcc_fpr0+2", "BEQ @cs_n",
+	    "STA |$0002,Y",
+	    "LDA |$0004,X", "BEQ @cs_n", "STA |$0000,Y",
+	    "LDA |$0006,X", "STA |$0004,Y",
+	    "LDA #0", "STA |$0006,Y",
+	    "TYA", "SEC", "SBC #8", "TAY",
 	    "@cs_n",
-	    "TXA", "SEC", "SBC #6", "TAX", "BMI @cs_out", "BRL @cs_l",
-	    "@cs_out",
-	    "LDA _fcc_fpr1", "STA fgxc_p");
+	    "TXA", "SEC", "SBC #10", "TAX", "CPX _fcc_fpr0", "BCS @cs_l",
+	    "PLB",
+	    "TYA", "CLC", "ADC #8", "STA fgxc_p",
+	    "LDA __asm_p0", "CLC", "ADC #2048", "SEC", "SBC fgxc_p", "LSR", "LSR", "LSR", "STA fgxc_n",
+	    "BRL @cs_x",
+	    /* row 204 has columns 0 to 255 only */
+	    "@cs_w", "BNE @cs_w1",
+	    "LDA |$0008,X", "CMP #256", "LDA #204", "BCS @cs_w1", "STA |$0000,X", "LDA #204", "BNE @cs_c",
+	    "@cs_w1", "SEC", "SBC #205", "STA |$0000,X",
+	    "LDA |$0008,X", "CLC", "ADC #64", "CMP #320", "BCC @cs_w2", "SBC #320", "INC |$0000,X",
+	    "@cs_w2", "STA |$0008,X",
+	    "SEC", "SBC #23", "CMP #266", "BCC @cs_w3", "LDA #0", "BEQ @cs_w4",
+	    "@cs_w3", "ADC #158", "@cs_w4", "STA |$0004,X",
+	    "LDA |$0000,X", "BRL @cs_c",
+	    "@cs_x");
+	return true;
 }
 
 /* The n particles of fgx_sp_draw (varz.c), z already counted down. */
@@ -1349,11 +1394,6 @@ static void fixed_tiles(void)
 		cross(STAR_TILES + i, 0x90 | i, i >= 4 ? 0x90 | (i - 4) : 0);
 	for (i = 0; i < 256; i++)
 		cross(DOT_TILES + i, i, (i & 0xF0) | ((i & 0x0F) >> 1));
-	for (i = 0; i < 256; i++)
-	{
-		st->star_row[i * 2] = (i * 4) / 5 * 320;          /* i * 256 / 320 */
-		st->star_row[i * 2 + 1] = (i * 4) / 5;
-	}
 }
 
 /* The end of a tick's drawing: every pixel's hue is `hue' and its value
@@ -1438,8 +1478,8 @@ void fgx_card_init(void)
 	}
 	card_buf = malloc(4096);
 	st = calloc(1, sizeof *st);
-	tbl = calloc(MAXDESC * 2, 8);
-	if (tbl != NULL && ((unsigned long)tbl >> 16) != ((unsigned long)(tbl + MAXDESC * 16 - 1) >> 16))
+	tbl = calloc(1, STAR_AT + MAX_STARS * 10);
+	if (tbl != NULL && ((unsigned long)tbl >> 16) != ((unsigned long)(tbl + STAR_AT + MAX_STARS * 10 - 1) >> 16))
 	{
 		fprintf(stderr, "tyrian: the card's table crosses a bank\n");
 		return;
@@ -1479,11 +1519,37 @@ void fgx_card_init(void)
 	on = true;
 }
 
+/* The palette the console draws its text with, xterm's 256 colours: the
+ * sixteen system ones, the 6x6x6 cube and the greys, 4 bits a channel, as
+ * card_palette(0) has them (src/userland/card/card.c in FGX).  Nothing else
+ * puts it back, and the text would be left in the game's. */
+static void console_palette(void)
+{
+	static const Uint16 system16[16] = {
+		0x000, 0xC00, 0x0C0, 0xCC0, 0x00E, 0xC0C, 0x0CC, 0xDDD,
+		0x777, 0xF00, 0x0F0, 0xFF0, 0x55F, 0xF0F, 0x0FF, 0xFFF };
+	static const Uint8 cube[6] = { 0, 6, 8, 10, 13, 15 };
+	static const Uint8 grey[24] = {
+		0, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7, 8, 8, 9, 9, 10, 10, 11, 12, 12,
+		13, 13, 14 };
+	Uint16 *const p = (Uint16 *)card_buf;
+	unsigned n;
+
+	for (n = 0; n < 16; n++)
+		p[n] = system16[n];
+	for (n = 0; n < 216; n++)
+		p[16 + n] = (Uint16)cube[n / 36] << 8 | (Uint16)cube[n / 6 % 6] << 4 | cube[n % 6];
+	for (n = 0; n < 24; n++)
+		p[232 + n] = grey[n] * 0x111;
+	io_regs(CR_PALETTE, card_buf, 512);
+}
+
 void fgx_card_close(void)
 {
 	if (!on)
 		return;
 	on = false;
+	console_palette();
 	io_reg(0x010A, 8);
 	io_wr(0, 0x8F);
 	screen_ctl(0);

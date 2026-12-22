@@ -1158,6 +1158,9 @@ void initialize_starfield(void)
 		starfield_stars[i].speed = mt_rand() % 3 + 2;
 		starfield_stars[i].color = mt_rand() % 16 + STARFIELD_HUE;
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgxc_stars_kept = false;
+#endif
 }
 
 #ifdef __FGX__
@@ -1237,10 +1240,13 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 #ifdef __FGX__
 	/* The moves, in assembly (Phase 0 B.4): position += (speed +
 	 * move_speed) * pitch for every star, 16-bit as JE_word wraps. */
-	fgx_starfield_move(surface->pitch, move_speed);
 #ifdef TYR_CARD
-	fgx_card_stars();
+	if (surface->pitch == 320 && fgx_card_stars(move_speed))
+		return;
+	fgx_card_stars_sync();
+	fgxc_stars_kept = false;
 #endif
+	fgx_starfield_move(surface->pitch, move_speed);
 #ifdef TYR_NODRAW
 	(void)p;
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */

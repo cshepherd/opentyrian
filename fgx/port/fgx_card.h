@@ -33,7 +33,9 @@ void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const
 void fgx_card_level(void);
 void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes, int x, int y, bool blend);
 void fgx_card_filter(int hue, int brightness);
-void fgx_card_stars(void);
+bool fgx_card_stars(int move);
+void fgx_card_stars_sync(void);
+extern bool fgxc_stars_kept;
 void fgx_card_particles(int n);
 
 extern unsigned long fgx_card_regbytes, fgx_card_tilebytes;

@@ -149,6 +149,9 @@ static void state_tick_log(void)
 			exh = (exh * 31 + (explosions[i].followPlayer ? 1u : 0u) + (explosions[i].fixedPosition ? 2u : 0u)) & 0xFFFFFFFFUL;
 		}
 		unsigned long sth = 0;  /* starfield positions */
+#ifdef TYR_CARD
+		fgx_card_stars_sync();
+#endif
 		for (i = 0; i < MAX_STARS; i++)
 			sth = (sth * 31 + starfield_stars[i].position) & 0xFFFFFFFFUL;
 		fprintf(sf, "%lu %d %d %u %u %lu S%d %ld %ld E%d %ld %ld P%u R%u,%u M%u,%u B%d X%08lx Y%08lx Z%08lx\n", state_tick,

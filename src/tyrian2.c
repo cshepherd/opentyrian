@@ -120,11 +120,11 @@ extern int __asm_w0, __asm_w1;
 
 #if defined(__FGX__) && defined(TYR_CARD)
 /* JE_drawEnemy's enemies from *i to end - 1, in assembly, until one needs its
- * C: true, and *i is that one, nothing of it done yet.  C has those that speed
- * up at random, are iced, turn, fire or launch this tick, or whose pictures
- * are not all on the card; the others, five in six, are drawn as blit_enemy
- * and blit_sprite2 do, and moved as below.  The fields are at fcc's offsets,
- * checked by fgx_check_enemy_layout().
+ * C: 0, there are no more; 1, *i is all C's, nothing of it done yet, for it
+ * speeds up at random, is iced, or has a picture that is not on the card; 3,
+ * *i fires or launches this tick, and is done but for that.  The others are
+ * drawn as blit_enemy and blit_sprite2 do, and moved as below.  The fields are
+ * at fcc's offsets, checked by fgx_check_enemy_layout().
  *
  * _fcc_fpr0: the sheet's tiles; 1: the card's table; 2: the place; 3: the
  * picture and aniactive to be; 4, 5: tiles; 6: the mode, the sheet; 7: the
@@ -158,10 +158,10 @@ static bool fgx_enemy_sheet(int i)
 	return true;
 }
 
-static bool fgx_enemies(int *i, int end)
+static int fgx_enemies(int *i, int end)
 {
 	if (!fgx_card_on || VGAScreen != game_screen)
-		return true;
+		return 1;
 	if (!fgx_ed_valid)
 		memset(fgx_ed_key, 0, sizeof(fgx_ed_key));
 	fgx_ed_valid = true;
@@ -212,9 +212,6 @@ static bool fgx_enemies(int *i, int end)
 		    "STX __asm_w0",
 		    "LDY #0",
 		    "BRL @ed_out",
-		    "@ed_bail8",
-		    "REP #$20",
-		    "MX %00",
 		    "@ed_bail",
 		    "LDY #1",
 		    "BRL @ed_out",
@@ -235,76 +232,14 @@ static bool fgx_enemies(int *i, int end)
 		    "ASL",
 		    "ADC #enemy",
 		    "TAX",
-		    /* what is C's: it speeds up at random, is iced, turns, fires or launches */
+		    /* what is all C's: it speeds up at random, or is iced */
 		    "LDA |$006D,X",
 		    "BNE @ed_bail",
 		    "LDA |$007C,X",
 		    "AND #$00FF",
 		    "BNE @ed_bail",
-		    "LDA |$000A,X",
-		    "BEQ @ed_c1",
-		    "SEP #$20",
-		    "MX %10",
-		    "LDA |$000A,X",
-		    "BEQ @ed_c0",
-		    "LDA |$000C,X",
-		    "DEC",
-		    "BEQ @ed_bail8",
-		    "BMI @ed_bail8",
-		    "@ed_c0",
-		    "LDA |$000B,X",
-		    "BEQ @ed_c01",
-		    "LDA |$000D,X",
-		    "DEC",
-		    "BEQ @ed_bail8",
-		    "BMI @ed_bail8",
-		    "@ed_c01",
-		    "REP #$20",
-		    "MX %00",
-		    "@ed_c1",
-		    "LDA |$0066,X",
-		    "ORA |$0067,X",
-		    "BEQ @ed_c2",
-		    "SEP #$20",
-		    "MX %10",
-		    "LDA |$0066,X",
-		    "BEQ @ed_c11",
-		    "LDA |$000F,X",
-		    "CMP #1",
-		    "BNE @ed_c11",
-		    "LDA |$006F,X",
-		    "BNE @ed_bail9",
-		    "@ed_c11",
-		    "LDA |$0067,X",
-		    "BEQ @ed_c12",
-		    "LDA |$0010,X",
-		    "CMP #1",
-		    "BNE @ed_c12",
-		    "LDA |$0070,X",
-		    "BNE @ed_bail9",
-		    "@ed_c12",
-		    "LDA |$0068,X",
-		    "BEQ @ed_c13",
-		    "LDA |$0011,X",
-		    "CMP #1",
-		    "BNE @ed_c13",
-		    "LDA |$0071,X",
-		    "BNE @ed_bail9",
-		    "@ed_c13",
-		    "REP #$20",
-		    "MX %00",
-		    "@ed_c2",
-		    "LDA |$006C,X",
-		    "AND #$00FF",
-		    "BEQ @ed_c3",
-		    "LDA |$0069,X",
-		    "AND #$00FF",
-		    "CMP #1",
-		    "BNE @ed_c3",
-		    "@ed_bail9",
-	    "REP #$20",
-	    "MX %00",
-	    "@ed_bailb",
+		    "BEQ @ed_c3",              /* always */
+		    "@ed_bailb",
 		    "LDY #1",
 		    "BRL @ed_out",
 		    "@ed_c3",
@@ -339,7 +274,7 @@ static bool fgx_enemies(int *i, int end)
 		    "BCC @ed_ast",
 		    "LDA |$005A,X",
 		    "SEC",
-	    "BCS @ed_ast",
+		    "BCS @ed_ast",
 		    "@ed_amax",
 		    "STA _fcc_fpr3",
 		    "LDA |$0044,X",
@@ -362,7 +297,7 @@ static bool fgx_enemies(int *i, int end)
 		    /* its sheet, the last one's as a rule */
 		    "LDA |$0046,X",
 		    "BEQ @ed_bailb",
-	    "CMP _fcc_fpr6+2",
+		    "CMP _fcc_fpr6+2",
 		    "BEQ @ed_sh",
 		    "LDY #14",
 		    "@ed_d",
@@ -421,7 +356,7 @@ static bool fgx_enemies(int *i, int end)
 		    "ADC #12",
 		    "BMI @ed_drawn1",
 		    "CLC",
-	    "ADC #68",
+		    "ADC #68",
 		    "STA _fcc_fpr2+2",
 		    "INC fgxc_n",
 		    "LDA _fcc_fpr1",
@@ -494,7 +429,7 @@ static bool fgx_enemies(int *i, int end)
 		    "ADC #12",
 		    "BMI @ed_low",
 		    "CLC",
-	    "ADC #61",
+		    "ADC #61",
 		    "@ed_two",
 		    "STA _fcc_fpr2+2",
 		    "INC fgxc_n",
@@ -561,19 +496,80 @@ static bool fgx_enemies(int *i, int end)
 		    "STZ |$0061,X",
 		    "REP #$20",
 		    "MX %00",
-		    /* excc, eycc: --exccw, --eyccw, not down to 0 yet */
+		    /* excc, eycc: at --exccw <= 0 exc gains exccadd, and at exrev it turns */
 		    "@ed_move",
 		    "LDA |$000A,X",
-		    "BEQ @ed_v",
+		    "BNE *+5",
+		    "BRL @ed_v",
 		    "SEP #$20",
 		    "MX %10",
 		    "LDA |$000A,X",
 		    "BEQ @ed_v1",
 		    "DEC |$000C,X",
+		    "BEQ @ed_tx",
+		    "BPL @ed_v1",
+		    "@ed_tx",
+		    "LDA |$0006,X",
+		    "CMP |$004A,X",
+		    "BEQ @ed_fx",
+		    "CLC",
+		    "ADC |$004C,X",
+		    "STA |$0006,X",
+		    "LDA |$0050,X",
+		    "STA |$000C,X",
+		    "LDA |$0006,X",
+		    "CMP |$004A,X",
+		    "BNE @ed_v1",
+		    "@ed_fx",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$000A,X",
+		    "STA |$000A,X",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$004A,X",
+		    "STA |$004A,X",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$004C,X",
+		    "STA |$004C,X",
+		    "LDA #0",
+		    "SBC |$004D,X",
+		    "STA |$004D,X",
 		    "@ed_v1",
 		    "LDA |$000B,X",
 		    "BEQ @ed_v2",
 		    "DEC |$000D,X",
+		    "BEQ @ed_ty",
+		    "BPL @ed_v2",
+		    "@ed_ty",
+		    "LDA |$0007,X",
+		    "CMP |$004B,X",
+		    "BEQ @ed_fy",
+		    "CLC",
+		    "ADC |$004E,X",
+		    "STA |$0007,X",
+		    "LDA |$0051,X",
+		    "STA |$000D,X",
+		    "LDA |$0007,X",
+		    "CMP |$004B,X",
+		    "BNE @ed_v2",
+		    "@ed_fy",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$000B,X",
+		    "STA |$000B,X",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$004B,X",
+		    "STA |$004B,X",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$004E,X",
+		    "STA |$004E,X",
+		    "LDA #0",
+		    "SBC |$004F,X",
+		    "STA |$004F,X",
 		    "@ed_v2",
 		    "REP #$20",
 		    "MX %00",
@@ -676,17 +672,67 @@ static bool fgx_enemies(int *i, int end)
 		    "CLC",
 		    "ADC #23",
 		    "CMP #319",
-		    "BCS @ed_next",
+		    "BCS @ed_next9",
 		    "SEP #$20",
 		    "MX %10",
 		    "LDA |$0058,X",
 		    "STA temp",
 		    "LDA |$0056,X",
 		    "CMP #1",
-		    "BEQ @ed_next8",
+		    "BEQ @ed_next9",
 		    "REP #$20",
 		    "MX %00",
 		    "INC enemyOnScreen",
+		    /* does it fire or launch now?  Then the shots are C's, none counted yet */
+		    "LDA |$0066,X",
+		    "ORA |$0067,X",
+		    "BEQ @ed_g3",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$0066,X",
+		    "BEQ @ed_g0",
+		    "LDA |$000F,X",
+		    "CMP #1",
+		    "BNE @ed_g0",
+		    "LDA |$006F,X",
+		    "BNE @ed_fire",
+		    "@ed_g0",
+		    "LDA |$0067,X",
+		    "BEQ @ed_g1",
+		    "LDA |$0010,X",
+		    "CMP #1",
+		    "BNE @ed_g1",
+		    "LDA |$0070,X",
+		    "BNE @ed_fire",
+		    "@ed_g1",
+		    "LDA |$0068,X",
+		    "BEQ @ed_g2",
+		    "LDA |$0011,X",
+		    "CMP #1",
+		    "BNE @ed_g2",
+		    "LDA |$0071,X",
+		    "BNE @ed_fire",
+		    "@ed_g2",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_g3",
+		    "LDA |$006C,X",
+		    "AND #$00FF",
+		    "BEQ @ed_g4",
+		    "LDA |$0069,X",
+		    "AND #$00FF",
+		    "CMP #1",
+		    "BNE @ed_g4",
+		    "@ed_fire",
+		    "REP #$20",
+		    "MX %00",
+		    "LDY #3",
+		    "BRL @ed_out",
+		    "@ed_next9",
+		    "REP #$20",
+		    "MX %00",
+		    "BRL @ed_next",
+		    "@ed_g4",
 		    "LDA |$0066,X",
 		    "ORA |$0067,X",
 		    "BEQ @ed_l",
@@ -731,9 +777,9 @@ static bool fgx_enemies(int *i, int end)
 		);
 		*i = __asm_w0;
 		if (__asm_w2 != 2)
-			return __asm_w2 != 0;
+			return __asm_w2;
 	} while (fgx_enemy_sheet(*i) && ((__asm_w0 = *i), true));
-	return true;
+	return 1;
 }
 #endif
 
@@ -746,7 +792,8 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 	{
 #ifdef __FGX__
 #ifdef TYR_CARD
-		if (!fgx_enemies(&i, enemyOffset))
+		const int fgx_how = fgx_enemies(&i, enemyOffset);
+		if (fgx_how == 0)
 			break;
 #endif
 		FGX_SCAN(sd, i, enemyAvail, enemyOffset, "CMP #1", "BNE @sd_o");
@@ -758,6 +805,11 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 			/* One pointer for the enemy: fcc rebuilt &enemy[i] (i * 138)
 			 * for every field read and written (Phase 0 B.4). */
 			struct JE_SingleEnemyType *const ei = &enemy[i];
+
+#if defined(__FGX__) && defined(TYR_CARD)
+			if (fgx_how == 3)
+				goto fgx_enemy_fires;
+#endif
 
 			ei->mapoffset = tempMapXOfs;
 
@@ -915,12 +967,19 @@ enemy_still_exists:
 			if (ei->ex <= -24 || ei->ex >= 296)
 				goto draw_enemy_end;
 
+#if defined(__FGX__) && defined(TYR_CARD)
+fgx_enemy_fires: ;
+#endif
 			JE_integer tempX = ei->ex;
 			JE_integer tempY = ei->ey;
 
 			temp = ei->enemytype;
 
 			/* Enemy Shots */
+#if defined(__FGX__) && defined(TYR_CARD)
+			if (fgx_how != 3)
+			{
+#endif
 			if (ei->edamaged == 1)
 				goto draw_enemy_end;
 
@@ -935,6 +994,9 @@ enemy_still_exists:
 				}
 				goto draw_enemy_end;
 			}
+#if defined(__FGX__) && defined(TYR_CARD)
+			}
+#endif
 
 			for (int j = 3; j > 0; j--)
 			{
@@ -1277,6 +1339,12 @@ static void fgx_check_enemy_layout(void)
 	    (const char *)&enemy[0].aniwhenfire - e != 68 ||
 	    (const char *)&enemy[0].sprite2s - e != 70 ||
 	    (const char *)&enemy[0].edamaged - e != 86 ||
+	    (const char *)&enemy[0].exrev - e != 74 ||
+	    (const char *)&enemy[0].eyrev - e != 75 ||
+	    (const char *)&enemy[0].exccadd - e != 76 ||
+	    (const char *)&enemy[0].eyccadd - e != 78 ||
+	    (const char *)&enemy[0].exccwmax - e != 80 ||
+	    (const char *)&enemy[0].eyccwmax - e != 81 ||
 	    (const char *)&enemy[0].enemytype - e != 88 ||
 	    (const char *)&enemy[0].animin - e != 90 ||
 	    (const char *)&enemy[0].filter - e != 97 ||
