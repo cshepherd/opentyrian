@@ -46,7 +46,7 @@
 +		if (!(a & 0x8000)) continue;
 +		n++;
 +		for (int k = 0; k < 4; k++) add(e[k]);
-+		add(e[5] & 0xf0); add(e[6]); add(e[7]);
++		add(e[5] & 0xf0); add(e[6] & 0xef); add(e[7]); // bit 4: part of the tile number
 +		const unsigned w = (e[6] & 3) + 1, hh = ((e[6] >> 2) & 3) + 1, tile = (a & 0x7ff) | (BIT(e[6], 4) << 11);
 +		for (unsigned q = 0; q < w * hh * 256; q++) add(m_sdram[(BIT(tile, 11) ? TILES2 : TILES) + (((tile & 0x7ff) * 256 + q) & 0x7ffff)]);
 +	}

@@ -20,6 +20,9 @@
 #if defined(__FGX__) && defined(TYR_CARD)
 #include "fgx_card.h"
 #endif
+#ifdef __FGX__
+extern char *__asm_p0;
+#endif
 
 #include "backgrnd.h"
 #include "config.h"
@@ -3818,11 +3821,20 @@ redo:
 			// if player moved, add new ship x, y history entry
 			if (this_player->x - *mouseX_ != 0 || this_player->y - *mouseY_ != 0)
 			{
+#ifdef __FGX__
+				/* X: this_player, in the data bank; old_x and old_y are 20
+				 * ints each, one after the other. */
+				__asm_p0 = (char *)&this_player->old_x[0];
+				__asm("LDX __asm_p0", "LDY #19",
+				    "@ox_l", "LDA |$0002,X", "STA |$0000,X", "LDA |$002A,X", "STA |$0028,X",
+				    "INX", "INX", "DEY", "BNE @ox_l");
+#else
 				for (uint i = 1; i < COUNTOF(player->old_x); ++i)
 				{
 					this_player->old_x[i - 1] = this_player->old_x[i];
 					this_player->old_y[i - 1] = this_player->old_y[i];
 				}
+#endif
 				this_player->old_x[COUNTOF(player->old_x) - 1] = this_player->x;
 				this_player->old_y[COUNTOF(player->old_x) - 1] = this_player->y;
 			}

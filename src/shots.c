@@ -1463,9 +1463,19 @@ JE_integer player_shot_create(JE_word portNum, uint bay_i, JE_word PX, JE_word P
 	/*Rot*/
 	for (int multi_i = 1; multi_i <= weapon->multi; multi_i++)
 	{
+#ifdef __FGX__
+		/* in assembly, and from the one before: none is free below it */
+		__asm_w0 = multi_i == 1 ? 0 : shot_id;
+		__asm("LDX __asm_w0", "SEP #$20", "MX %10",
+		    "@pc_l", "LDA shotAvail,X", "BEQ @pc_o",
+		    "INX", "CPX #81", "BCC @pc_l",     /* MAX_PWEAPON */
+		    "@pc_o", "REP #$20", "MX %00", "STX __asm_w0");
+		shot_id = __asm_w0;
+#else
 		for (shot_id = 0; shot_id < MAX_PWEAPON; shot_id++)
 			if (shotAvail[shot_id] == 0)
 				break;
+#endif
 		if (shot_id == MAX_PWEAPON)
 			return MAX_PWEAPON;
 

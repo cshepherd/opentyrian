@@ -844,31 +844,47 @@ void JE_doSpecialShot(JE_byte playerNum, uint *armor, uint *shield)
 extern char *__asm_p0;
 extern int __asm_w0, __asm_w1;
 
+/* From fgx_ex_free on: no slot before it is free.  Slots are only freed by
+ * fgx_explosion_update and the clear at a level's start (tyrian2.c), which
+ * put it back to 0; X walks the slots in their bank. */
+int fgx_ex_free;
+
 static int fgx_first_free_explosion(void)
 {
-	__asm_p0 = (char *)&explosions[0];
+	if (fgx_ex_free >= MAX_EXPLOSIONS)
+		return MAX_EXPLOSIONS;
+	__asm_p0 = (char *)&explosions[fgx_ex_free];
+	__asm_w0 = fgx_ex_free;
 	__asm(
-	    "LDA __asm_p0",
-	    "STA _fcc_fpr0",
+	    "LDY __asm_w0",
+	    "LDX __asm_p0",
+	    "SEP #$20",
+	    "MX %10",
+	    "PHB",
 	    "LDA __asm_p0+2",
-	    "STA _fcc_fpr0+2",
-	    "LDY #0",                  /* Y: byte offset from __asm_p0 */
-	    "LDX #0",                  /* X: the slot */
+	    "PHA",
+	    "PLB",
 	    "@ff_lp",
-	    "LDA [_fcc_fpr0],Y",
-	    "AND #$00FF",
+	    "LDA |$0000,X",
 	    "BEQ @ff_out",
-	    "INX",
-	    "CPX #200",                /* MAX_EXPLOSIONS */
-	    "BCS @ff_out",
-	    "TYA",
+	    "REP #$20",
+	    "MX %00",
+	    "TXA",
 	    "CLC",
 	    "ADC #12",
-	    "TAY",
-	    "BRA @ff_lp",
+	    "TAX",
+	    "SEP #$20",
+	    "MX %10",
+	    "INY",
+	    "CPY #200",                /* MAX_EXPLOSIONS */
+	    "BCC @ff_lp",
 	    "@ff_out",
-	    "STX __asm_w0"
+	    "PLB",
+	    "REP #$20",
+	    "MX %00",
+	    "STY __asm_w0"
 	);
+	fgx_ex_free = __asm_w0;
 	return __asm_w0;
 }
 #endif

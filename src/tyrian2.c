@@ -118,6 +118,625 @@ extern int __asm_w0, __asm_w1;
 	(i) = __asm_w0
 #endif
 
+#if defined(__FGX__) && defined(TYR_CARD)
+/* JE_drawEnemy's enemies from *i to end - 1, in assembly, until one needs its
+ * C: true, and *i is that one, nothing of it done yet.  C has those that speed
+ * up at random, are iced, turn, fire or launch this tick, or whose pictures
+ * are not all on the card; the others, five in six, are drawn as blit_enemy
+ * and blit_sprite2 do, and moved as below.  The fields are at fcc's offsets,
+ * checked by fgx_check_enemy_layout().
+ *
+ * _fcc_fpr0: the sheet's tiles; 1: the card's table; 2: the place; 3: the
+ * picture and aniactive to be; 4, 5: tiles; 6: the mode, the sheet; 7: the
+ * sheet's slots, the index, then which pair is being drawn.  X: the enemy,
+ * in the data bank.  The bounds are taken to be within 32,000 of the
+ * screen.  No BRA in it: stack_check.py would lose the width of A. */
+extern char *__asm_p0, *__asm_p1;
+extern int __asm_w2;
+int fgx_ed_key[8], fgx_ed_lo[8], fgx_ed_hi[8];     /* sheets, by Sprite2_array */
+unsigned int fgx_ed_slots[8];
+
+/* the sheet of enemy i noted; false if there is none to draw from */
+static bool fgx_enemy_sheet(int i)
+{
+	const Sprite2_array *const s = enemy[i].sprite2s;
+	unsigned int slots;
+	unsigned long t;
+
+	if (s == NULL || s->data == NULL ||
+	    ((unsigned long)s >> 16) != ((unsigned long)(const char *)enemy >> 16))
+		return false;
+	t = (unsigned long)fgx_card_sheet(*s, &slots);
+	if (t == 0)
+		return false;
+	for (i = 0; i < 7 && fgx_ed_key[i] != 0; i++)
+		;
+	fgx_ed_key[i] = (int)(unsigned int)(unsigned long)s;
+	fgx_ed_lo[i] = (int)(unsigned int)t;
+	fgx_ed_hi[i] = (int)(unsigned int)(t >> 16);
+	fgx_ed_slots[i] = slots;
+	return true;
+}
+
+static bool fgx_enemies(int *i, int end)
+{
+	if (!fgx_card_on || VGAScreen != game_screen)
+		return true;
+	if (!fgx_ed_valid)
+		memset(fgx_ed_key, 0, sizeof(fgx_ed_key));
+	fgx_ed_valid = true;
+	__asm_w0 = *i;
+	do
+	{
+		__asm_w1 = end;
+		__asm(
+		    "LDA fgxc_p",
+		    "STA _fcc_fpr1",
+		    "LDA fgxc_p+2",
+		    "STA _fcc_fpr1+2",
+		    "STZ _fcc_fpr6+2",
+		    /* the next slot in use; four at a time, so up to three past the end are read */
+		    "@ed_lp",
+		    "LDX __asm_w0",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA #1",
+		    "@ed_s",
+		    "CPX __asm_w1",
+		    "BCS @ed_done8",
+		    "CMP enemyAvail,X",
+		    "BNE @ed_f",
+		    "CMP enemyAvail+1,X",
+		    "BNE @ed_f1",
+		    "CMP enemyAvail+2,X",
+		    "BNE @ed_f2",
+		    "CMP enemyAvail+3,X",
+		    "BNE @ed_f3",
+		    "INX",
+		    "INX",
+		    "INX",
+		    "INX",
+		    "BNE @ed_s",
+		    "@ed_f3",
+		    "INX",
+		    "@ed_f2",
+		    "INX",
+		    "@ed_f1",
+		    "INX",
+		    "CPX __asm_w1",
+		    "BCC @ed_f",
+		    "@ed_done8",
+		    "REP #$20",
+		    "MX %00",
+		    "LDX __asm_w1",
+		    "STX __asm_w0",
+		    "LDY #0",
+		    "BRL @ed_out",
+		    "@ed_bail8",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_bail",
+		    "LDY #1",
+		    "BRL @ed_out",
+		    "@ed_f",
+		    "REP #$20",
+		    "MX %00",
+		    "STX __asm_w0",
+		    /* i * 138 = ((i * 16 + i) * 4 + i) * 2 */
+		    "TXA",
+		    "ASL",
+		    "ASL",
+		    "ASL",
+		    "ASL",
+		    "ADC __asm_w0",
+		    "ASL",
+		    "ASL",
+		    "ADC __asm_w0",
+		    "ASL",
+		    "ADC #enemy",
+		    "TAX",
+		    /* what is C's: it speeds up at random, is iced, turns, fires or launches */
+		    "LDA |$006D,X",
+		    "BNE @ed_bail",
+		    "LDA |$007C,X",
+		    "AND #$00FF",
+		    "BNE @ed_bail",
+		    "LDA |$000A,X",
+		    "BEQ @ed_c1",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$000A,X",
+		    "BEQ @ed_c0",
+		    "LDA |$000C,X",
+		    "DEC",
+		    "BEQ @ed_bail8",
+		    "BMI @ed_bail8",
+		    "@ed_c0",
+		    "LDA |$000B,X",
+		    "BEQ @ed_c01",
+		    "LDA |$000D,X",
+		    "DEC",
+		    "BEQ @ed_bail8",
+		    "BMI @ed_bail8",
+		    "@ed_c01",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_c1",
+		    "LDA |$0066,X",
+		    "ORA |$0067,X",
+		    "BEQ @ed_c2",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$0066,X",
+		    "BEQ @ed_c11",
+		    "LDA |$000F,X",
+		    "CMP #1",
+		    "BNE @ed_c11",
+		    "LDA |$006F,X",
+		    "BNE @ed_bail9",
+		    "@ed_c11",
+		    "LDA |$0067,X",
+		    "BEQ @ed_c12",
+		    "LDA |$0010,X",
+		    "CMP #1",
+		    "BNE @ed_c12",
+		    "LDA |$0070,X",
+		    "BNE @ed_bail9",
+		    "@ed_c12",
+		    "LDA |$0068,X",
+		    "BEQ @ed_c13",
+		    "LDA |$0011,X",
+		    "CMP #1",
+		    "BNE @ed_c13",
+		    "LDA |$0071,X",
+		    "BNE @ed_bail9",
+		    "@ed_c13",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_c2",
+		    "LDA |$006C,X",
+		    "AND #$00FF",
+		    "BEQ @ed_c3",
+		    "LDA |$0069,X",
+		    "AND #$00FF",
+		    "CMP #1",
+		    "BNE @ed_c3",
+		    "@ed_bail9",
+	    "REP #$20",
+	    "MX %00",
+	    "@ed_bailb",
+		    "LDY #1",
+		    "BRL @ed_out",
+		    "@ed_c3",
+		    "LDA tempMapXOfs",
+		    "STA |$0076,X",
+		    "CLC",
+		    "ADC |$0002,X",
+		    "STA _fcc_fpr2",
+		    "CLC",
+		    "ADC #28",
+		    "CMP #328",
+		    "BCC @ed_vis",
+		    "BRL @ed_move",
+		    /* on the screen: the next picture, not stored until nothing can stop it */
+		    "@ed_vis",
+		    "LDA |$0015,X",
+		    "AND #$00FF",
+		    "STA _fcc_fpr3",
+		    "LDA |$0042,X",
+		    "STA _fcc_fpr3+2",
+		    "AND #$00FF",
+		    "CMP #1",
+		    "BNE @ed_a",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA _fcc_fpr3",
+		    "INC",
+		    "CMP |$0043,X",
+		    "BEQ @ed_amax",
+		    "CMP |$0016,X",
+		    "BEQ @ed_ast",
+		    "BCC @ed_ast",
+		    "LDA |$005A,X",
+		    "SEC",
+	    "BCS @ed_ast",
+		    "@ed_amax",
+		    "STA _fcc_fpr3",
+		    "LDA |$0044,X",
+		    "STA _fcc_fpr3+2",
+		    "LDA _fcc_fpr3",
+		    "@ed_ast",
+		    "STA _fcc_fpr3",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_a",
+		    "TXA",
+		    "CLC",
+		    "ADC _fcc_fpr3",
+		    "ADC _fcc_fpr3",
+		    "TAY",
+		    "LDA |$0016,Y",
+		    "CMP #999",
+		    "BEQ @ed_bailb",
+		    "STA _fcc_fpr7+2",
+		    /* its sheet, the last one's as a rule */
+		    "LDA |$0046,X",
+		    "BEQ @ed_bailb",
+	    "CMP _fcc_fpr6+2",
+		    "BEQ @ed_sh",
+		    "LDY #14",
+		    "@ed_d",
+		    "CMP fgx_ed_key,Y",
+		    "BEQ @ed_dg",
+		    "DEY",
+		    "DEY",
+		    "BPL @ed_d",
+		    "LDY #2",
+		    "BRL @ed_out",
+		    "@ed_dg",
+		    "STA _fcc_fpr6+2",
+		    "LDA fgx_ed_lo,Y",
+		    "STA _fcc_fpr0",
+		    "LDA fgx_ed_hi,Y",
+		    "STA _fcc_fpr0+2",
+		    "LDA fgx_ed_slots,Y",
+		    "STA _fcc_fpr7",
+		    "@ed_sh",
+		    "LDA fgxc_n",
+		    "CMP #252",
+		    "BCS @ed_bailc",
+		    "STZ _fcc_fpr6",
+		    "LDA |$0061,X",
+		    "AND #$00FF",
+		    "BEQ @ed_m",
+		    /* FGXC_F's recolour byte (fgx_card.c) */
+		    "AND #$0001",
+		    "ASL",
+		    "ASL",
+		    "STA _fcc_fpr6",
+		    "LDA |$0061,X",
+		    "AND #$00F8",
+		    "ORA _fcc_fpr6",
+		    "ORA #$0003",
+		    "XBA",
+		    "STA _fcc_fpr6",
+		    "@ed_m",
+		    "LDA |$0040,X",
+		    "AND #$00FF",
+		    "CMP #1",
+		    "BEQ @ed_big",
+		    /* one sprite, for y > -13 */
+		    "LDA _fcc_fpr7+2",
+		    "BEQ @ed_bailc",
+		    "ASL",
+		    "CMP _fcc_fpr7",
+		    "BCS @ed_bailc",
+		    "ASL",
+		    "TAY",
+		    "LDA [_fcc_fpr0],Y",
+		    "BEQ @ed_bailc",
+		    "STA _fcc_fpr4",
+		    "LDA |$0004,X",
+		    "CLC",
+		    "ADC #12",
+		    "BMI @ed_drawn1",
+		    "CLC",
+	    "ADC #68",
+		    "STA _fcc_fpr2+2",
+		    "INC fgxc_n",
+		    "LDA _fcc_fpr1",
+		    "SEC",
+		    "SBC #8",
+		    "STA _fcc_fpr1",
+		    "LDA _fcc_fpr2",
+		    "CLC",
+		    "ADC #136",
+		    "STA [_fcc_fpr1]",
+		    "LDY #2",
+		    "LDA _fcc_fpr2+2",
+		    "STA [_fcc_fpr1],Y",
+		    "LDY #4",
+		    "LDA _fcc_fpr4",
+		    "ORA fgxc_show",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr6",
+		    "BIT _fcc_fpr4",
+		    "BPL *+5",
+		    "ORA #$0010",
+		    "LDY #6",
+		    "STA [_fcc_fpr1],Y",
+		    "@ed_drawn1",
+		    "BRL @ed_drawn",
+		    "@ed_bailc",
+		    "LDY #1",
+		    "BRL @ed_out",
+		    /* four: index, + 1 over + 19, + 20 */
+		    "@ed_big",
+		    "LDA _fcc_fpr7+2",
+		    "BEQ @ed_bailc",
+		    "CLC",
+		    "ADC #20",
+		    "ASL",
+		    "CMP _fcc_fpr7",
+		    "BCS @ed_bailc",
+		    "LDA _fcc_fpr7+2",
+		    "ASL",
+		    "ASL",
+		    "TAY",
+		    "LDA [_fcc_fpr0],Y",
+		    "BEQ @ed_bailc",
+		    "STA _fcc_fpr4",
+		    "INY",
+		    "INY",
+		    "INY",
+		    "INY",
+		    "LDA [_fcc_fpr0],Y",
+		    "BEQ @ed_bailc",
+		    "STA _fcc_fpr4+2",
+		    "TYA",
+		    "CLC",
+		    "ADC #72",
+		    "TAY",
+		    "LDA [_fcc_fpr0],Y",
+		    "BEQ @ed_bailc",
+		    "STA _fcc_fpr5",
+		    "INY",
+		    "INY",
+		    "INY",
+		    "INY",
+		    "LDA [_fcc_fpr0],Y",
+		    "BEQ @ed_bailc",
+		    "STA _fcc_fpr5+2",
+		    /* the upper two for y > -13, the lower for -26 < y < 182 */
+		    "STZ _fcc_fpr7+2",
+		    "LDA |$0004,X",
+		    "CLC",
+		    "ADC #12",
+		    "BMI @ed_low",
+		    "CLC",
+	    "ADC #61",
+		    "@ed_two",
+		    "STA _fcc_fpr2+2",
+		    "INC fgxc_n",
+		    "INC fgxc_n",
+		    "LDA _fcc_fpr1",
+		    "SEC",
+		    "SBC #16",
+		    "STA _fcc_fpr1",
+		    "LDA _fcc_fpr2",
+		    "CLC",
+		    "ADC #142",
+		    "STA [_fcc_fpr1]",
+		    "SEC",
+		    "SBC #12",
+		    "LDY #8",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr2+2",
+		    "LDY #2",
+		    "STA [_fcc_fpr1],Y",
+		    "LDY #10",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr4",
+		    "ORA fgxc_show",
+		    "LDY #12",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr6",
+		    "BIT _fcc_fpr4",
+		    "BPL *+5",
+		    "ORA #$0010",
+		    "LDY #14",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr4+2",
+		    "ORA fgxc_show",
+		    "LDY #4",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr6",
+		    "BIT _fcc_fpr4+2",
+		    "BPL *+5",
+		    "ORA #$0010",
+		    "LDY #6",
+		    "STA [_fcc_fpr1],Y",
+		    "LDA _fcc_fpr7+2",
+		    "BNE @ed_drawn",
+		    "@ed_low",
+		    "INC _fcc_fpr7+2",
+		    "LDA |$0004,X",
+		    "CLC",
+		    "ADC #25",
+		    "CMP #207",
+		    "BCS @ed_drawn",
+		    "LDY _fcc_fpr5",
+		    "STY _fcc_fpr4",
+		    "LDY _fcc_fpr5+2",
+		    "STY _fcc_fpr4+2",
+		    "ADC #62",
+		    "BNE @ed_two",
+		    "@ed_drawn",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA _fcc_fpr3",
+		    "STA |$0015,X",
+		    "LDA _fcc_fpr3+2",
+		    "STA |$0042,X",
+		    "STZ |$0061,X",
+		    "REP #$20",
+		    "MX %00",
+		    /* excc, eycc: --exccw, --eyccw, not down to 0 yet */
+		    "@ed_move",
+		    "LDA |$000A,X",
+		    "BEQ @ed_v",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$000A,X",
+		    "BEQ @ed_v1",
+		    "DEC |$000C,X",
+		    "@ed_v1",
+		    "LDA |$000B,X",
+		    "BEQ @ed_v2",
+		    "DEC |$000D,X",
+		    "@ed_v2",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_v",
+		    "LDA |$0004,X",
+		    "CLC",
+		    "ADC |$0064,X",
+		    "STA |$0004,X",
+		    "LDA |$0006,X",
+		    "AND #$00FF",
+		    "EOR #$0080",
+		    "SEC",
+		    "SBC #$0080",
+		    "CLC",
+		    "ADC |$0002,X",
+		    "STA |$0002,X",
+		    "CLC",
+		    "ADC #80",
+		    "CMP #421",
+		    "BCS @ed_gone",
+		    "LDA |$0007,X",
+		    "AND #$00FF",
+		    "EOR #$0080",
+		    "SEC",
+		    "SBC #$0080",
+		    "CLC",
+		    "ADC |$0004,X",
+		    "STA |$0004,X",
+		    "CLC",
+		    "ADC #112",
+		    "CMP #303",
+		    "BCC @ed_still",
+		    "@ed_gone",
+		    "LDX __asm_w0",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA #1",
+		    "STA enemyAvail,X",
+		    "REP #$20",
+		    "MX %00",
+		    "BRL @ed_next",
+		    /* the bounds: ex <= min || ex >= max turns it back */
+		    "@ed_still",
+		    "LDA |$007E,X",
+		    "SEC",
+		    "SBC |$0002,X",
+		    "BPL @ed_bx",
+		    "LDA |$0002,X",
+		    "SEC",
+		    "SBC |$0080,X",
+		    "BMI @ed_by",
+		    "@ed_bx",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$0006,X",
+		    "STA |$0006,X",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_by",
+		    "LDA |$0082,X",
+		    "SEC",
+		    "SBC |$0004,X",
+		    "BPL @ed_by1",
+		    "LDA |$0004,X",
+		    "SEC",
+		    "SBC |$0084,X",
+		    "BMI @ed_sc",
+		    "@ed_by1",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA #0",
+		    "SEC",
+		    "SBC |$0007,X",
+		    "STA |$0007,X",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_sc",
+		    "LDA |$0078,X",
+		    "AND #$00FF",
+		    "BEQ @ed_bm",
+		    "LDA |$0002,X",
+		    "CLC",
+		    "ADC #5",
+		    "BPL @ed_sc1",
+		    "INC |$0002,X",
+		    "@ed_sc1",
+		    "LDA #245",
+		    "SEC",
+		    "SBC |$0002,X",
+		    "BPL @ed_bm",
+		    "DEC |$0002,X",
+		    "@ed_bm",
+		    "LDA |$0004,X",
+		    "CLC",
+		    "ADC tempBackMove",
+		    "STA |$0004,X",
+		    "LDA |$0002,X",
+		    "CLC",
+		    "ADC #23",
+		    "CMP #319",
+		    "BCS @ed_next",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$0058,X",
+		    "STA temp",
+		    "LDA |$0056,X",
+		    "CMP #1",
+		    "BEQ @ed_next8",
+		    "REP #$20",
+		    "MX %00",
+		    "INC enemyOnScreen",
+		    "LDA |$0066,X",
+		    "ORA |$0067,X",
+		    "BEQ @ed_l",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$0068,X",
+		    "BEQ @ed_w2",
+		    "LDA |$0071,X",
+		    "STA temp3",
+		    "DEC |$0011,X",
+		    "@ed_w2",
+		    "LDA |$0067,X",
+		    "BEQ @ed_w1",
+		    "LDA |$0070,X",
+		    "STA temp3",
+		    "DEC |$0010,X",
+		    "@ed_w1",
+		    "LDA |$0066,X",
+		    "BEQ @ed_w0",
+		    "LDA |$006F,X",
+		    "STA temp3",
+		    "DEC |$000F,X",
+		    "@ed_w0",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_l",
+		    "SEP #$20",
+		    "MX %10",
+		    "LDA |$006C,X",
+		    "BEQ @ed_next8",
+		    "DEC |$0069,X",
+		    "@ed_next8",
+		    "REP #$20",
+		    "MX %00",
+		    "@ed_next",
+		    "INC __asm_w0",
+		    "BRL @ed_lp",
+		    "@ed_out",
+		    "STY __asm_w2",
+		    "LDA _fcc_fpr1",
+		    "STA fgxc_p"
+		);
+		*i = __asm_w0;
+		if (__asm_w2 != 2)
+			return __asm_w2 != 0;
+	} while (fgx_enemy_sheet(*i) && ((__asm_w0 = *i), true));
+	return true;
+}
+#endif
+
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
 {
 	TRACE(trace_ev("ENEMYGRP %d", enemyOffset));
@@ -126,6 +745,10 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
 #ifdef __FGX__
+#ifdef TYR_CARD
+		if (!fgx_enemies(&i, enemyOffset))
+			break;
+#endif
 		FGX_SCAN(sd, i, enemyAvail, enemyOffset, "CMP #1", "BNE @sd_o");
 		if (i >= enemyOffset)
 			break;
@@ -637,6 +1260,39 @@ static void fgx_check_enemy_layout(void)
 	    (const char *)&enemy[0].enemycycle - e != 21 ||
 	    (const char *)&enemy[0].mapoffset - e != 118 ||
 	    (const char *)&enemy[0].linknum - e != 65 ||
+	    (const char *)&enemy[0].armorleft - e != 14 ||
+	    (const char *)&enemy[0].enemyground - e != 116 ||
+	    (const char *)&enemy[0].exc - e != 6 ||
+	    (const char *)&enemy[0].eyc - e != 7 ||
+	    (const char *)&enemy[0].excc - e != 10 ||
+	    (const char *)&enemy[0].eycc - e != 11 ||
+	    (const char *)&enemy[0].exccw - e != 12 ||
+	    (const char *)&enemy[0].eyccw - e != 13 ||
+	    (const char *)&enemy[0].eshotwait[0] - e != 15 ||
+	    (const char *)&enemy[0].ani - e != 22 ||
+	    (const char *)&enemy[0].egr[0] - e != 24 ||
+	    (const char *)&enemy[0].size - e != 64 ||
+	    (const char *)&enemy[0].aniactive - e != 66 ||
+	    (const char *)&enemy[0].animax - e != 67 ||
+	    (const char *)&enemy[0].aniwhenfire - e != 68 ||
+	    (const char *)&enemy[0].sprite2s - e != 70 ||
+	    (const char *)&enemy[0].edamaged - e != 86 ||
+	    (const char *)&enemy[0].enemytype - e != 88 ||
+	    (const char *)&enemy[0].animin - e != 90 ||
+	    (const char *)&enemy[0].filter - e != 97 ||
+	    (const char *)&enemy[0].fixedmovey - e != 100 ||
+	    (const char *)&enemy[0].freq[0] - e != 102 ||
+	    (const char *)&enemy[0].launchwait - e != 105 ||
+	    (const char *)&enemy[0].launchfreq - e != 108 ||
+	    (const char *)&enemy[0].xaccel - e != 109 ||
+	    (const char *)&enemy[0].yaccel - e != 110 ||
+	    (const char *)&enemy[0].tur[0] - e != 111 ||
+	    (const char *)&enemy[0].scoreitem - e != 120 ||
+	    (const char *)&enemy[0].iced - e != 124 ||
+	    (const char *)&enemy[0].xminbounce - e != 126 ||
+	    (const char *)&enemy[0].xmaxbounce - e != 128 ||
+	    (const char *)&enemy[0].yminbounce - e != 130 ||
+	    (const char *)&enemy[0].ymaxbounce - e != 132 ||
 	    ((unsigned long)(const char *)enemy >> 16) != ((unsigned long)(const char *)enemyAvail >> 16))
 	{
 		fprintf(stderr, "tyrian: struct JE_SingleEnemyType is not laid out as fgx_next_hit_enemy expects\n");
@@ -775,26 +1431,28 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
 	return __asm_w0;
 }
 
-/* The first enemy slot from e on, live or not, whose linknum is link; 100 or
- * more if there is none.  A shot that hits looks at every slot this way, and
- * in C that was 3% of a tick with many shots.  X: the enemy, in the data bank
- * (as above); four at a time, so up to three past the last are read. */
-static unsigned int fgx_next_linked(unsigned int e, JE_byte link)
+/* What the loop over the linked parts of an enemy that is hit does, below, or
+ * with ground false the boss bar's: every enemy in use whose linknum is link
+ * is looked at, those on the ground get filter, and iced if it is not 0;
+ * the bar gets the least armorleft, or 256.  Every hit looks at every slot
+ * this way, and in C that was 3% of a tick with many shots.  X: the enemy, in
+ * the data bank (as above); Y: its slot; four at a time. */
+static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byte iced)
 {
-	if (e >= 100)
-		return 100;
-	__asm_p0 = (char *)&enemy[e];
-	__asm_w0 = e;
-	__asm_w1 = link;
+	__asm_w0 = link;
+	__asm_w1 = filter | iced << 8;
+	__asm_w2 = ground;
 	__asm(
-	    "LDX __asm_p0",
-	    "LDY __asm_w0",
+	    "LDA #256",
+	    "STA _fcc_fpr0",           /* the least armorleft */
+	    "LDX #enemy",
+	    "LDY #0",
 	    "SEP #$20",
 	    "MX %10",
-	    "LDA __asm_w1",
 	    "@nl_lp",
+	    "LDA __asm_w0",
 	    "CMP |$0041,X",            /* linknum, 65; 138 bytes an enemy */
-	    "BEQ @nl_out",
+	    "BEQ @nl_0",
 	    "CMP |$00CB,X",
 	    "BEQ @nl_1",
 	    "CMP |$0155,X",
@@ -814,19 +1472,83 @@ static unsigned int fgx_next_linked(unsigned int e, JE_byte link)
 	    "CPY #100",
 	    "SEP #$20",
 	    "MX %10",
-	    "LDA __asm_w1",
 	    "BCC @nl_lp",
 	    "BCS @nl_out",
 	    "@nl_3",
+	    "REP #$21",                /* and the carry */
+	    "MX %00",
+	    "TXA",
+	    "ADC #414",
+	    "TAX",
 	    "INY",
+	    "INY",
+	    "INY",
+	    "BNE @nl_got",
 	    "@nl_2",
+	    "REP #$21",
+	    "MX %00",
+	    "TXA",
+	    "ADC #276",
+	    "TAX",
 	    "INY",
+	    "INY",
+	    "BNE @nl_got",
 	    "@nl_1",
+	    "REP #$21",
+	    "MX %00",
+	    "TXA",
+	    "ADC #138",
+	    "TAX",
 	    "INY",
+	    "@nl_got",
+	    "SEP #$20",
+	    "MX %10",
+	    "@nl_0",
+	    "CPY #100",                /* up to three past the last are read */
+	    "BCS @nl_out",
+	    "LDA enemyAvail,Y",
+	    "CMP #1",
+	    "BEQ @nl_next",
+	    "LDA __asm_w2",
+	    "BEQ @nl_bar",
+	    "LDA |$0074,X",            /* enemyground */
+	    "BEQ @nl_next",
+	    "LDA __asm_w1",
+	    "STA |$0061,X",            /* filter */
+	    "LDA __asm_w1+1",
+	    "BEQ @nl_next",
+	    "STA |$007C,X",            /* iced */
+	    "BNE @nl_next",
+	    "@nl_bar",
+	    "LDA |$000E,X",            /* armorleft */
+	    "XBA",
+	    "LDA _fcc_fpr0+1",
+	    "BNE @nl_less",
+	    "XBA",
+	    "CMP _fcc_fpr0",
+	    "BCS @nl_next",
+	    "XBA",
+	    "@nl_less",
+	    "XBA",
+	    "STA _fcc_fpr0",
+	    "STZ _fcc_fpr0+1",
+	    "@nl_next",
+	    "REP #$21",
+	    "MX %00",
+	    "TXA",
+	    "ADC #138",
+	    "TAX",
+	    "INY",
+	    "CPY #100",
+	    "SEP #$20",
+	    "MX %10",
+	    "BCS @nl_out",
+	    "BRL @nl_lp",
 	    "@nl_out",
 	    "REP #$20",
 	    "MX %00",
-	    "STY __asm_w0"
+	    "LDA _fcc_fpr0",
+	    "STA __asm_w0"
 	);
 	return (unsigned int)__asm_w0;
 }
@@ -887,6 +1609,7 @@ static int fgx_explosion_update(void)
 		}
 		checked = true;
 	}
+	fgx_ex_free = 0;
 	fgx_ex_args[0] = explodeMove;
 	fgx_ex_args[1] = explosionFollowAmountX;
 	fgx_ex_args[2] = explosionFollowAmountY;
@@ -1521,6 +2244,9 @@ start_level_first:
 	memset(globalFlags,      0, sizeof(globalFlags));
 
 	memset(explosions,       0, sizeof(explosions));
+#ifdef __FGX__
+	fgx_ex_free = 0;
+#endif
 	memset(rep_explosions,   0, sizeof(rep_explosions));
 
 	/* --- Clear Sound Queue --- */
@@ -2071,13 +2797,11 @@ level_loop:
 							if (enemy[b].enemyground)
 								enemy[b].filter = temp2;
 
+#ifdef __FGX__
+							fgx_linked(temp, true, temp2, doIced);
+#else
 							for (unsigned int e = 0; e < COUNTOF(enemy); e++)
 							{
-#ifdef __FGX__
-								e = fgx_next_linked(e, temp);
-								if (e >= COUNTOF(enemy))
-									break;
-#endif
 								if (enemy[e].linknum == temp &&
 								    enemyAvail[e] != 1 &&
 								    enemy[e].enemyground != 0)
@@ -2087,6 +2811,7 @@ level_loop:
 									enemy[e].filter = temp2;
 								}
 							}
+#endif
 						}
 
 						if (armorleft > damage)
@@ -5899,12 +6624,16 @@ void draw_boss_bar(void)
 
 		unsigned int armor = 256;  // higher than armor max
 
+#ifdef __FGX__
+		armor = fgx_linked(boss_bar[b].link_num, false, 0, 0);
+#else
 		for (unsigned int e = 0; e < COUNTOF(enemy); e++)  // find most damaged
 		{
 			if (enemyAvail[e] != 1 && enemy[e].linknum == boss_bar[b].link_num)
 				if (enemy[e].armorleft < armor)
 					armor = enemy[e].armorleft;
 		}
+#endif
 
 		if (armor > 255 || armor == 0)  // boss dead?
 			boss_bar[b].link_num = 0;

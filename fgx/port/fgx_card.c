@@ -111,8 +111,10 @@ static void io_wr(int port, int v)
 	__asm("LDX __asm_w0", "SEP #$20", "LDA __asm_w1", "STAL $E0C0B0,X", "REP #$20");
 }
 
-/* n bytes from p to the register file from index, 32 at a time with
- * interrupts off (the console's driver uses the index too). */
+/* n bytes from p to the register file from index, up to 64 at a time with
+ * interrupts off (the console's driver uses the index too).  Eight at a time
+ * from the data bank, then what is left: the table, a thousand bytes a tick,
+ * is most of what goes.  _fcc_fpr0: p; 1: the index, eights; 2: the rest. */
 static void io_regs(int index, const Uint8 *p, unsigned n)
 {
 	if (n == 0)
@@ -121,15 +123,34 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	__asm_w0 = index;
 	__asm_w1 = n;
 	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDY #0",
-	    "@fc_o", "PHP", "SEI", "SEP #$20",
-	    "LDA __asm_w0", "STAL $E0C0B7", "LDA __asm_w0+1", "STAL $E0C0BC",
-	    "LDX #32",
-	    "@fc_r", "LDA [_fcc_fpr0],Y", "STAL $E0C0BD", "INY",
-	    "CPY __asm_w1", "BCS @fc_d", "DEX", "BNE @fc_r",
+	    "LDA __asm_w0", "STA _fcc_fpr1",
+	    "LDA __asm_w1", "AND #7", "STA _fcc_fpr2",
+	    "LDX _fcc_fpr0",
+	    "LDA __asm_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BEQ @fc_e",
+	    "PHB", "SEP #$20", "MX %10", "LDA _fcc_fpr0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "@fc_o", "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "STAL $E0C0BC",
+	    "LDY #8",
+	    "@fc_r",
+	    "LDA |$0000,X", "STAL $E0C0BD", "LDA |$0001,X", "STAL $E0C0BD",
+	    "LDA |$0002,X", "STAL $E0C0BD", "LDA |$0003,X", "STAL $E0C0BD",
+	    "LDA |$0004,X", "STAL $E0C0BD", "LDA |$0005,X", "STAL $E0C0BD",
+	    "LDA |$0006,X", "STAL $E0C0BD", "LDA |$0007,X", "STAL $E0C0BD",
+	    "INX", "INX", "INX", "INX", "INX", "INX", "INX", "INX",
+	    "DEC _fcc_fpr1+2", "BEQ @fc_p", "DEY", "BNE @fc_r",
+	    "@fc_p", "PLP", "MX %00",
+	    "LDA _fcc_fpr1", "CLC", "ADC #64", "STA _fcc_fpr1",
+	    "LDA _fcc_fpr1+2", "AND #$00FF", "BNE @fc_o",
+	    "PLB",
+	    "@fc_e", "LDY _fcc_fpr2", "BEQ @fc_x",
+	    /* the index of the rest: from the start, less what is left */
+	    "LDA __asm_w0", "CLC", "ADC __asm_w1", "SEC", "SBC _fcc_fpr2", "STA _fcc_fpr1",
+	    "STX _fcc_fpr0", "LDY #0",
+	    "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "STAL $E0C0BC",
+	    "@fc_t", "LDA [_fcc_fpr0],Y", "STAL $E0C0BD", "INY", "CPY _fcc_fpr2", "BCC @fc_t",
 	    "PLP", "MX %00",
-	    "LDA __asm_w0", "CLC", "ADC #32", "STA __asm_w0", "BRA @fc_o",
-	    "@fc_d", "PLP", "MX %00");
+	    "@fc_x");
 }
 
 static Uint8 one[2];
@@ -320,9 +341,13 @@ static int hint_e = -1;             /* after a miss: what to fetch first */
 static unsigned hint_i, hint_n;
 static unsigned pf_sheet, pf_index = 1;   /* the next pattern to prefetch */
 
+bool fgx_ed_valid;
+
 void fgx_card_sheet_loaded(const Uint8 *data)
 {
 	unsigned i;
+
+	fgx_ed_valid = false;
 
 	if (sheet == NULL)
 		return;
@@ -1396,7 +1421,7 @@ static void send_palette(void)
 		    "DEX", "BPL @sp_l");
 	}
 	io_regs(CR_PALETTE, card_buf, 512);
-	fgx_card_regbytes += 512 + 2 * 16;
+	fgx_card_regbytes += 512 + 2 * 8;
 	pal_dirty = false;
 }
 
@@ -1502,7 +1527,7 @@ void fgx_card_frame(void)
 	st->seen = 0;
 	st->places[12] = 1;
 	fgxc_show = st->expect & 4 ? SHOW | BEHIND_A : st->expect & 16 ? SHOW | BEHIND_C : SHOW;
-	fgx_card_regbytes += i * 8 + 2 * ((i * 8 + 31) / 32) + 3 + 15;
+	fgx_card_regbytes += i * 8 + 2 * ((i * 8 + 63) / 64) + 3 + 15;
 	fgx_card_ndesc = n;
 	shown = n;
 	ndesc = 0;
