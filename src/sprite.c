@@ -35,12 +35,6 @@
 /* Phase 0 C: the card build draws with fgx_card.c's versions of these, which
  * hold no pixel loop and so save no registers; these draw only what is not
  * the playfield (the HUD, the menus). */
-#define blit_sprite fgx_sw_blit_sprite
-#define blit_sprite_blend fgx_sw_blit_sprite_blend
-#define blit_sprite_hv_unsafe fgx_sw_blit_sprite_hv_unsafe
-#define blit_sprite_hv fgx_sw_blit_sprite_hv
-#define blit_sprite_hv_blend fgx_sw_blit_sprite_hv_blend
-#define blit_sprite_dark fgx_sw_blit_sprite_dark
 #define blit_sprite2 fgx_sw_blit_sprite2
 #define blit_sprite2_clip fgx_sw_blit_sprite2_clip
 #define blit_sprite2_blend fgx_sw_blit_sprite2_blend
@@ -147,6 +141,7 @@ void free_sprites(unsigned int table)
 	sprite_table[table].count = 0;
 }
 
+#if !(defined(__FGX__) && defined(TYR_CARD))  /* fgx_page.c's */
 // does not clip on left or right edges of surface
 void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
@@ -550,6 +545,7 @@ void blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, un
 		}
 	}
 }
+#endif
 
 void JE_loadCompShapes(Sprite2_array *sprite2s, char s)
 {

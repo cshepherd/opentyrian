@@ -4247,6 +4247,20 @@ new_game:
 							JE_word tempX = atoi(s + 3);
 							JE_loadPic(VGAScreen, tempX, false);
 							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
+#if defined(__FGX__) && defined(TYR_CARD)
+							if (fgx_card_slide_start(pic_buffer))
+							{
+								for (int z = 0; z <= 199 && !ESCPressed; z++)
+								{
+									setFrameCount(1);
+									fgx_card_slide('U', z);
+									if (waitUntilGetInputOrElapsed())
+										break;
+								}
+								fgx_card_slide_end();
+								break;
+							}
+#endif
 
 							for (int z = 0; z <= 199; z++)
 							{
@@ -4292,6 +4306,20 @@ new_game:
 							JE_word tempX = atoi(s + 3);
 							JE_loadPic(VGAScreen, tempX, false);
 							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
+#if defined(__FGX__) && defined(TYR_CARD)
+							if (fgx_card_slide_start(pic_buffer))
+							{
+								for (int z = 0; z <= 199 && !ESCPressed; z++)
+								{
+									setFrameCount(1);
+									fgx_card_slide('V', z);
+									if (waitUntilGetInputOrElapsed())
+										break;
+								}
+								fgx_card_slide_end();
+								break;
+							}
+#endif
 
 							for (int z = 0; z <= 199; z++)
 							{
@@ -4337,6 +4365,20 @@ new_game:
 							JE_word tempX = atoi(s + 3);
 							JE_loadPic(VGAScreen, tempX, false);
 							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
+#if defined(__FGX__) && defined(TYR_CARD)
+							if (fgx_card_slide_start(pic_buffer))
+							{
+								for (int z = 0; z <= 318 && !ESCPressed; z++)
+								{
+									setFrameCount(1);
+									fgx_card_slide('R', z);
+									if (waitUntilGetInputOrElapsed())
+										break;
+								}
+								fgx_card_slide_end();
+								break;
+							}
+#endif
 
 							for (int z = 0; z <= 318; z++)
 							{
@@ -4546,6 +4588,12 @@ new_game:
 		exit(EXIT_FAILURE);
 	}
 
+	Uint8 shapeUsed[601] = { 0 };  // most are not
+	for (size_t i = 0; i < COUNTOF(mapSh); ++i)
+		for (int x = 0; x <= 71; ++x)
+			if (mapSh[i][x] <= 600)
+				shapeUsed[mapSh[i][x]] = 1;
+
 	for (int z = 0; z < 600; z++)
 	{
 		bool shapeBlank = fileReadBool(&shapesFile);
@@ -4553,6 +4601,9 @@ new_game:
 			memset(shape, 0, sizeof shape);
 		else
 			fileReadExactly(&shapesFile, shape, sizeof shape);
+
+		if (!shapeUsed[z+1])
+			continue;
 
 		/* Match 1 */
 		for (int x = 0; x <= 71; ++x)
@@ -4818,10 +4869,32 @@ bool titleScreen(void)
 			{
 				memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
 
+#if defined(__FGX__) && defined(TYR_CARD)
+				const bool cardMovesLogo = fgx_card_float_start(11, PLANET_SHAPES, 146);
+#endif
+
 				blit_sprite(VGAScreenSeg, 11, 62, PLANET_SHAPES, 146); // tyrian logo
 
 				fade_palette(colors, 10, 0, 255 - 16);
 
+#if defined(__FGX__) && defined(TYR_CARD)
+				if (cardMovesLogo)
+				{
+					for (int y = 60; y >= 4; y -= 2)
+					{
+						setFrameCount(2);
+
+						fgx_card_float(y, 2);
+
+						waitUntilElapsed();
+					}
+
+					memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
+					blit_sprite(VGAScreenSeg, 11, 4, PLANET_SHAPES, 146); // tyrian logo
+					fgx_card_float_end();
+				}
+				else
+#endif
 				for (int y = 60; y >= 4; y -= 2)
 				{
 					setFrameCount(2);
@@ -6642,6 +6715,10 @@ void JE_whoa(void)
 
 	/* Clear the top and bottom borders.  We don't want to process
 	 * them and we don't want to draw them. */
+#if defined(__FGX__) && defined(TYR_CARD)
+	FGX_TOUCH(VGAScreenSeg, 0, 0, 320, 200);
+	FGX_TOUCH(VGAScreen2, 0, 0, 320, 200);
+#endif
 	memset((Uint8 *)VGAScreenSeg->pixels, 0, topBorder);
 	memset((Uint8 *)VGAScreenSeg->pixels + screenSize - bottomBorder, 0, bottomBorder);
 

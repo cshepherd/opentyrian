@@ -16,6 +16,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 #include "starlib.h"
 
 #include "joystick.h"
@@ -78,6 +81,9 @@ bool starLibMain(KeyboardInput *const keyboardInput)  // FKA StarLib.Main
 	JE_wackyCol();
 
 	grayB = false;
+#if defined(__FGX__) && defined(TYR_CARD)
+	FGX_TOUCH(VGAScreen, 0, 0, 320, 200);
+#endif
 
 	starlib_speed += speedChange;
 

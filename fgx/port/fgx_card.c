@@ -35,6 +35,7 @@
 #include "fonthand.h"
 #include "varz.h"
 #include "fgx_card.h"
+#include "fgx_page.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,12 +57,6 @@ static unsigned lines_since(int from)
 extern unsigned long fgx_card_lines;   /* fgx_trace.c */
 
 /* sprite.c's own, under the names it gives them for this build */
-void fgx_sw_blit_sprite(SDL_Surface *, int, int, unsigned, unsigned);
-void fgx_sw_blit_sprite_blend(SDL_Surface *, int, int, unsigned, unsigned);
-void fgx_sw_blit_sprite_hv_unsafe(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
-void fgx_sw_blit_sprite_hv(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
-void fgx_sw_blit_sprite_hv_blend(SDL_Surface *, int, int, unsigned, unsigned, Uint8, Sint8);
-void fgx_sw_blit_sprite_dark(SDL_Surface *, int, int, unsigned, unsigned, bool);
 void fgx_sw_blit_sprite2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 
@@ -404,6 +399,7 @@ void fgx_card_sheet_freed(const Uint8 *data)
 {
 	unsigned i;
 
+	fgx_page_forget();
 	fgx_card_sheet_loaded(data);
 	for (i = 0; i < NSHEET; i++)
 		if (pend[i] == data)
@@ -414,6 +410,7 @@ void fgx_card_shapes_loaded(unsigned table)
 {
 	if (st == NULL)
 		return;
+	fgx_page_forget();
 	memset(st->key1, 0, sizeof(st->key1));
 	forget_text();
 	if (table < SPRITE_TABLES_MAX && shape_tile[table])
@@ -581,12 +578,14 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 	s.size = 0;
 	if (!ON_CARD(surface))
 	{
+		if (fgxp_listing && surface == VGAScreenSeg &&
+		    fgx_page_list(FGXP_SPRITE2, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14, data, index, twobytwo))
+			return;
+		fgx_card_dirty(surface, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14);
 		if (twobytwo)
 			fgx_sw_blit_sprite2x2(surface, x, y, s, index);
 		else
 			fgx_sw_blit_sprite2(surface, x, y, s, index);
-		if (surface == VGAScreenSeg)
-			fgx_card_dirty(surface, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14);
 		return;
 	}
 	if (data != last_data)
@@ -864,12 +863,6 @@ void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned
 		shape(x, y, table, index, OP_PLAIN, 0, 0, mode);
 }
 
-static void shape_dirty(SDL_Surface *surface, int x, int y, unsigned table, unsigned index)
-{
-	if (index < sprite_table[table].count)
-		fgx_card_dirty(surface, x, y, sprite(table, index)->width, sprite(table, index)->height);
-}
-
 void fgx_card_full(unsigned n)
 {
 	st->full += n;
@@ -981,6 +974,17 @@ bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color)
 
 	if (!on || st == NULL)
 		return false;
+	if (fgxp_tracking)
+	{
+		if (rect == NULL)
+			fgx_touch(surface, 0, 0, 320, 200);
+		else if (fgxp_listing && surface == VGAScreenSeg &&
+		    fgx_page_list(FGXP_FILL, rect->x, rect->y, rect->w, rect->h, NULL, color & 0xFF, 0))
+			return true;
+		else
+			fgx_touch(surface, rect->x, rect->y, rect->w, rect->h);
+		return false;
+	}
 	if (surface == VGAScreenSeg)
 	{
 		if (rect == NULL)
@@ -1036,6 +1040,11 @@ void fgx_card_dirty(SDL_Surface *surface, int x, int y, int w, int h)
 {
 	unsigned i;
 
+	if (fgxp_tracking)
+	{
+		fgx_touch(surface, x, y, w, h);
+		return;
+	}
 	if (!on || surface != VGAScreenSeg || st->hud_all || st->in_gauge)
 		return;
 	if (x < 0) { w += x; x = 0; }
@@ -1139,45 +1148,19 @@ static void hud(void)
 	st->nrect = 0;
 }
 
-/* VGAScreenSeg, all of it, on the card's page with nothing over it: a picture
- * that is not a level's.  What has changed since it was last sent is found
- * eight bytes at a time and sent by the row (hud_rows). */
+/* VGAScreenSeg on the card's page with nothing over it: a picture that is not
+ * a level's.  What has changed since it was last sent is fgx_page.c's to say. */
 static void send_page(void)
 {
-	int y = 0;
-
 	io_reg(CR_TARGET, CT_PAGE);
-	while (y < 200)
-	{
-		__asm_p0 = (char *)VGAScreenSeg->pixels + (unsigned)y * 320;
-		fc_pa = (char *)st->sent + (unsigned)y * 320;
-		__asm_w0 = y;
-		/* X: the pixel, in the data bank's place; Y: the one on the card */
-		__asm("LDA fc_pa", "STA _fcc_fpr0", "LDA fc_pa+2", "STA _fcc_fpr0+2",
-		    "LDA __asm_w0", "STA _fcc_fpr1",
-		    "LDX __asm_p0", "LDY #0",
-		    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
-		    "@pg_r", "LDA #40", "STA _fcc_fpr1+2",
-		    "@pg_l",
-		    "LDA |$0000,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
-		    "LDA |$0002,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
-		    "LDA |$0004,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
-		    "LDA |$0006,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
-		    "TXA", "CLC", "ADC #8", "TAX",
-		    "DEC _fcc_fpr1+2", "BNE @pg_l",
-		    "INC _fcc_fpr1", "LDA _fcc_fpr1", "CMP #200", "BCC @pg_r",
-		    "@pg_x", "PLB",
-		    "LDA _fcc_fpr1", "STA __asm_w0");
-		y = __asm_w0;                    /* the first row that differs, or 200 */
-		if (y < 200)
-			hud_rows(0, y++, 320, 1, true);
-	}
+	fgx_card_tilebytes += fgx_page_send((char *)st->sent, (long)SCREEN_Y * 640 + SCREEN_X);
 }
 
 void fgx_card_showvga(void)
 {
 	if (!on)
 		return;
+	fgx_page_flush();
 	if (pal_dirty)
 		send_palette();
 	if (!st->page_full)
@@ -1185,10 +1168,159 @@ void fgx_card_showvga(void)
 		io_reg(CR_SCROLLS + 8, 1);       /* the page alone */
 		st->layers_sent = 1;
 		st->page_full = true;
+		fgx_page_start();
 	}
 	send_page();
 	st->hud_all = true;
 	st->playing = false;
+}
+
+/* ---- pictures that move ----
+ *
+ * The card copies rectangles between its two pages by itself, 320x200 in under
+ * 6 ms, for 15 bytes.  So what a slide is made of goes to the page that is not
+ * shown, once, and each step is a copy or three.  Not when keys come from a
+ * script: then every step's picture is made in memory, to be compared. */
+#define BLIT_COPY  2
+#define BLIT_CLEAR 3                /* leaves out the key's pixels */
+#define PAGE1_FROM 0x10
+#define PAGE1_TO   0x20
+
+static bool can_blit(void)
+{
+	return on && (io_get(0x000D) & 0x80) != 0;     /* feature 7 */
+}
+
+/* 20 ms is the most a copy takes; a card that does not answer is not waited
+ * for for ever. */
+static void blit_wait(int bits)
+{
+	unsigned n;
+
+	for (n = 0; n < 20000 && (io_rd(14) & bits); n++)
+		;
+}
+
+static void blit(int op, int dx, int dy, int w, int h, int sx, int sy, int key)
+{
+	Uint16 *const p = (Uint16 *)card_buf;
+
+	if (w <= 0 || h <= 0)
+		return;
+	blit_wait(0x20);
+	p[0] = dx;
+	p[1] = dy;
+	p[2] = w;
+	p[3] = h;
+	p[4] = sx;
+	p[5] = sy;
+	card_buf[12] = key;
+	io_wr(6, 0x80);
+	__asm_p0 = (char *)card_buf;
+	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "SEP #$20", "MX %10", "LDY #0",
+	    "@bl_l", "LDA [_fcc_fpr0],Y", "STAL $E0C0B2", "INY", "CPY #13", "BCC @bl_l",
+	    "REP #$20", "MX %00");
+	io_wr(6, 0xC0 | op);
+}
+
+/* h rows of 320 to page 1, at x, 0. */
+static void to_page1(int x, const Uint8 *p, int h)
+{
+	int y;
+
+	io_reg(CR_TARGET, CT_PAGE);
+	io_wr(0, 0x98);                    /* page 1 is written, 0 goes on being shown */
+	for (y = 0; y < h; y++, p += 320)
+		io_stream((long)y * 640 + x, p, 320);
+	blit_wait(0x41);                   /* until it is all there */
+	io_wr(0, 0x88);
+}
+
+/* A slide of a new picture over the one that is shown: true, and the steps
+ * are fgx_card_slide's; false, make them in memory. */
+bool fgx_card_slide_start(const Uint8 *pic)
+{
+	if (!can_blit() || trace_virtual() || !st->page_full)
+		return false;
+	blit(BLIT_COPY | PAGE1_TO, 0, 0, 320, 200, SCREEN_X, SCREEN_Y, 0);
+	blit_wait(0x61);
+	to_page1(320, pic, 200);
+	return true;
+}
+
+/* Step z of tyrian2.c's 'U' (both go down, the new one from above), 'V' (the
+ * new one comes up over the old) or 'R' (both go left). */
+void fgx_card_slide(int how, int z)
+{
+	const int copy = BLIT_COPY | PAGE1_FROM;
+
+	switch (how)
+	{
+	case 'U':
+		blit(copy, SCREEN_X, SCREEN_Y, 320, z + 1, 320, 199 - z, 0);
+		blit(copy, SCREEN_X, SCREEN_Y + z + 1, 320, 199 - z, 0, 0, 0);
+		break;
+	case 'V':
+		blit(copy, SCREEN_X, SCREEN_Y + 200 - z, 320, z, 320, 0, 0);
+		break;
+	case 'R':
+		blit(copy, SCREEN_X, SCREEN_Y, 320 - z, 200, z, 0, 0);
+		blit(copy, SCREEN_X + 320 - z, SCREEN_Y, z, 200, 320, 0, 0);
+		break;
+	}
+	blit_wait(0x20);
+}
+
+/* However far it came: the new picture, which VGAScreenSeg has too. */
+void fgx_card_slide_end(void)
+{
+	blit(BLIT_COPY | PAGE1_FROM, SCREEN_X, SCREEN_Y, 320, 200, 320, 0, 0);
+	blit_wait(0x61);
+	fgx_page_is_sent((char *)st->sent);
+}
+
+/* A sprite over VGAScreen2's picture, the one shown but for the sprite: page 1
+ * gets the picture, the sprite beside it, and below it is where the two are
+ * put together out of sight. */
+static int float_h;
+
+bool fgx_card_float_start(int x, unsigned table, unsigned index)
+{
+	SDL_Surface s;
+	Uint8 *p;
+
+	if (!can_blit() || trace_virtual() || !st->page_full || !sprite_exists(table, index))
+		return false;
+	float_h = sprite(table, index)->height;
+	if (float_h > 150 || (p = calloc(float_h + 1, 320)) == NULL)
+		return false;
+	s = *VGAScreenSeg;
+	s.pixels = p;
+	s.h = float_h;
+	fgx_page_blit(&s, x, 0, table, index, FGXP_COPY, 0, 0);
+	to_page1(320, p, float_h);
+	free(p);
+	to_page1(0, VGAScreen2->pixels, 200);
+	return true;
+}
+
+/* It is to be at y, and was at most `moved' rows from there. */
+void fgx_card_float(int y, int moved)
+{
+	const int top = y - moved < 0 ? 0 : y - moved;
+	const int h = (y + float_h + moved > 200 ? 200 : y + float_h + moved) - top;
+
+	blit(BLIT_COPY | PAGE1_FROM | PAGE1_TO, 320, 200, 320, h, 0, top, 0);
+	blit(BLIT_CLEAR | PAGE1_FROM | PAGE1_TO, 320, 200 + y - top, 320, float_h, 320, 0, 0);
+	blit(BLIT_COPY | PAGE1_FROM, SCREEN_X, SCREEN_Y + top, 320, h, 320, 200, 0);
+}
+
+/* VGAScreenSeg has it where it was last put. */
+void fgx_card_float_end(void)
+{
+	blit_wait(0x61);
+	fgx_page_is_sent((char *)st->sent);
 }
 
 /* The level's picture goes on being there while it fades; any other is sent
@@ -1207,6 +1339,21 @@ void fgx_card_palette_now(void)
 	send_palette();
 }
 
+/* A fade: the card's colours, up to date, to be changed in place and shown. */
+Uint16 *fgx_card_colours(void)
+{
+	if (!on)
+		return NULL;
+	if (st->pal_new || pal_dirty)
+		send_palette();
+	return st->pal;
+}
+
+void fgx_card_colours_now(void)
+{
+	send_palette();
+}
+
 void fgx_card_level_over(void)
 {
 	if (on)
@@ -1220,9 +1367,12 @@ static void page_clear(void)
 	char *p = VGAScreenSeg->pixels;
 	int y;
 
+	fgx_page_flush();
 	for (y = 0; y < 184; y++, p += 320)
 		memset(p, 0, 264);
+	fgx_page_start();                /* all of it is to be looked at */
 	send_page();
+	fgxp_tracking = false;
 	st->page_full = false;
 }
 
@@ -1234,23 +1384,23 @@ static void page_clear(void)
 void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref)
 {
 	static const Uint8 first[3] = { 1, 1 + 72, 1 + 72 + 71 };
-	unsigned x, y, n, c;
-	Uint8 *out = card_buf;
+	unsigned x, y, left, c;
+	Uint16 cell[128];                    /* a shape's, 0 if it is blank */
+	Uint16 *out;
 	const Uint8 *in = map;
 
 	if (!on)
 		return;
+	for (c = 0; c < 128; c++)
+		cell[c] = ref[c] != NULL ? first[layer] + c : 0;
 	io_reg(CR_TARGET, CT_MAPS);
-	n = (unsigned)width * rows;
+	left = (unsigned)width * rows;       /* from this row's start */
 	for (y = 0; y < (unsigned)rows; y++)
 	{
+		out = (Uint16 *)card_buf;
 		for (x = 0; x < 16; x++)
-		{
-			c = y * width + x < n ? in[x] : 0;
-			c = y * width + x < n && ref[c] != NULL ? first[layer] + c : 0;
-			out[2 * x] = (Uint8)c;
-			out[2 * x + 1] = (Uint8)(c >> 8);
-		}
+			*out++ = x < left ? cell[in[x] & 127] : 0;
+		left -= width;
 		in += width;
 		io_stream(((long)layer << 15) + y * 32, card_buf, 32);
 	}
@@ -1801,8 +1951,7 @@ void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigne
 		shape(x, y, table, index, OP_PLAIN, 0, 0, FGX_COVER);
 	else
 	{
-		fgx_sw_blit_sprite(surface, x, y, table, index);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, FGXP_COPY, 0, 0);
 	}
 }
 
@@ -1812,8 +1961,7 @@ void blit_sprite_blend(SDL_Surface *surface, int x, int y, unsigned int table, u
 		shape(x, y, table, index, OP_PLAIN, 0, 0, FGX_AVERAGE);
 	else
 	{
-		fgx_sw_blit_sprite_blend(surface, x, y, table, index);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, FGXP_BLEND, 0, 0);
 	}
 }
 
@@ -1823,8 +1971,7 @@ void blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int tabl
 		shape(x, y, table, index, OP_HV, hue, value, FGX_COVER);
 	else
 	{
-		fgx_sw_blit_sprite_hv_unsafe(surface, x, y, table, index, hue, value);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, FGXP_HV, hue, value);
 	}
 }
 
@@ -1834,8 +1981,7 @@ void blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsi
 		shape(x, y, table, index, OP_CLAMP, hue, value, FGX_COVER);
 	else
 	{
-		fgx_sw_blit_sprite_hv(surface, x, y, table, index, hue, value);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, FGXP_CLAMP, hue, value);
 	}
 }
 
@@ -1845,8 +1991,7 @@ void blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table
 		shape(x, y, table, index, OP_CLAMP, hue, value, FGX_AVERAGE);
 	else
 	{
-		fgx_sw_blit_sprite_hv_blend(surface, x, y, table, index, hue, value);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, FGXP_CLAMPBLEND, hue, value);
 	}
 }
 
@@ -1856,8 +2001,7 @@ void blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, un
 		shape(x, y, table, index, black ? OP_BLACK : OP_DARK, 0, 0, black ? FGX_COVER : FGX_SHADOW);
 	else
 	{
-		fgx_sw_blit_sprite_dark(surface, x, y, table, index, black);
-		shape_dirty(surface, x, y, table, index);
+		fgx_page_blit(surface, x, y, table, index, black ? FGXP_BLACK : FGXP_DARK, 0, 0);
 	}
 }
 

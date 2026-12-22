@@ -4,6 +4,7 @@
 #ifdef TYR_CARD
 #include "SDL.h"
 #include "sprite.h"
+#include "fgx_page.h"
 
 void fgx_card_init(void);
 void fgx_card_close(void);
@@ -33,8 +34,17 @@ void fgx_card_showvga(void);
 void fgx_card_fade(void);
 bool trace_virtual(void);          /* fgx_trace.c: TYR_DEMO or TYR_KEYS */
 void fgx_card_palette_now(void);
+Uint16 *fgx_card_colours(void);
+void fgx_card_colours_now(void);
 /* a level is being loaded: what is drawn until fgx_card_level() is a picture */
 void fgx_card_level_over(void);
+/* pictures that move, made by the card */
+bool fgx_card_slide_start(const Uint8 *pic);
+void fgx_card_slide(int how, int z);
+void fgx_card_slide_end(void);
+bool fgx_card_float_start(int x, unsigned table, unsigned index);
+void fgx_card_float(int y, int moved);
+void fgx_card_float_end(void);
 void fgx_card_keep(void);
 void fgx_card_again(void);
 void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref);
@@ -57,7 +67,7 @@ extern unsigned fgxc_slots, fgxc_n;
 extern char *fgxc_p;
 extern int fc_x, fc_y, fc_t, fc_m;
 extern int fgxc_show;
-extern SDL_Surface *game_screen;
+extern SDL_Surface *game_screen, *VGAScreenSeg;
 
 /* The entry below fgxc_p: x, y (moved to the middle of the card's picture),
  * fc_t (tile | show), fc_m (size | mode << 8). */
@@ -69,10 +79,20 @@ extern SDL_Surface *game_screen;
 	    "LDY #4", "LDA fc_t", "STA [_fcc_fpr0],Y", \
 	    "LDY #6", "LDA fc_m", "STA [_fcc_fpr0],Y")
 
+/* Something drew on a surface itself. */
+#define FGX_TOUCH(s, x, y, w, h) do { if (fgxp_tracking) fgx_touch(s, x, y, w, h); } while (0)
+/* A drawing of vga256d.c's: on the list, and that is all; or go on. */
+#define FGX_LIST(kind, s, x, y, w, h, a) do { \
+	if (fgxp_listing && (s) == VGAScreenSeg && fgx_page_list(kind, x, y, w, h, NULL, a, 0)) return; \
+	if (fgxp_tracking) fgx_touch(s, x, y, w, h); } while (0)
+
 /* Card sprite modes (descriptor byte 7). */
 #define FGX_COVER   0
 #define FGX_SHADOW  1
 #define FGX_AVERAGE 2
 #define FGX_RECOLOUR(filter) (((filter) & 0xF0) | 3)
+#else
+#define FGX_TOUCH(s, x, y, w, h) do { } while (0)
+#define FGX_LIST(kind, s, x, y, w, h, a) do { } while (0)
 #endif
 #endif

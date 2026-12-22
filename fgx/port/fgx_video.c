@@ -108,6 +108,9 @@ void JE_clr256(SDL_Surface *screen)
 
 void JE_showVGA(void)
 {
+#ifdef TYR_CARD
+	fgx_page_flush();
+#endif
 	TRACE_CTL(trace_frame(0));
 #ifdef TYR_CARD
 	fgx_card_showvga();

@@ -6,7 +6,9 @@
  * then never carries out of its bank (docs/userland-abi.md, B-11).  Storage is
  * zeroed, as the globals it replaces were. */
 #include "config.h"
+#include "fgx_card.h"
 #include "episodes.h"
+#include "file.h"
 #include "helptext.h"
 #include "mtrand.h"
 #include "palette.h"
@@ -42,6 +44,10 @@ extern int __asm_w0;
  * the data bank's place; Y: to.  Neither crosses a bank. */
 void *fgx_memcpy(void *to, const void *from, unsigned int n)
 {
+#ifdef TYR_CARD
+	if (fgxp_tracking && fgx_page_copy(to, from, n))
+		return to;
+#endif
 	if (n < 0x8000U)
 		return memcpy(to, (void *)from, n);
 	__asm_p0 = (char *)to;
@@ -132,4 +138,30 @@ void fgx_far_init(void)
 
 	for (i = 0; i <= ENEMY_NUM; i++)
 		enemyDat[i].egraphic = egr + i * 20;
+}
+
+/* fileReadExactly for a few bytes, up to 16, that stdio has read already.
+ * The arguments are at 6, 10 and 14.  fpr0 the File, then where to; fpr1 the
+ * FILE (_cnt, _ptr), fpr2 _ptr, fpr3 how many. */
+#undef fileReadExactly
+#define AT(n) #n "+fgx_file_read_FRAMESIZE,S"
+void fgx_file_read(File *file, void *data, size_t size)
+{
+	__asm("STZ __asm_w0",
+	    "LDA " AT(16), "BNE @fr_x", "LDA " AT(14), "BEQ @fr_x", "CMP #17", "BCS @fr_x", "STA _fcc_fpr3",
+	    "LDA " AT(6), "STA _fcc_fpr0", "LDA " AT(8), "STA _fcc_fpr0+2",
+	    "LDY #6", "LDA [_fcc_fpr0],Y", "AND #$00FF", "BNE @fr_x",
+	    "LDA [_fcc_fpr0]", "STA _fcc_fpr1", "LDY #2", "LDA [_fcc_fpr0],Y", "STA _fcc_fpr1+2",
+	    "LDA [_fcc_fpr1]", "BMI @fr_x", "CMP _fcc_fpr3", "BCC @fr_x",
+	    "SBC _fcc_fpr3", "STA [_fcc_fpr1]",
+	    "INY", "INY", "LDA [_fcc_fpr1],Y", "STA _fcc_fpr2+2",
+	    "DEY", "DEY", "LDA [_fcc_fpr1],Y", "STA _fcc_fpr2",
+	    "CLC", "ADC _fcc_fpr3", "STA [_fcc_fpr1],Y",
+	    "LDA " AT(10), "STA _fcc_fpr0", "LDA " AT(12), "STA _fcc_fpr0+2",
+	    "SEP #$20", "MX %10", "LDY #0",
+	    "@fr_l", "LDA [_fcc_fpr2],Y", "STA [_fcc_fpr0],Y", "INY", "CPY _fcc_fpr3", "BCC @fr_l",
+	    "REP #$20", "MX %00", "INC __asm_w0",
+	    "@fr_x");
+	if (!__asm_w0)
+		fileReadExactly(file, data, size);
 }

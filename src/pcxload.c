@@ -25,6 +25,10 @@
 #include "palette.h"
 #include "video.h"
 
+#ifdef __FGX__
+#include "fgx_card.h"
+#endif
+
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,6 +74,11 @@ void JE_loadPCX(const char *filename) // this is only meant to load tshp2.pcx
 
 	fileClose(&file);
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	FGX_TOUCH(VGAScreen, 0, 0, 320, 200);
+	fgx_unpcx((Uint8 *)VGAScreen->pixels, data, (unsigned)size);
+	free(data);
+#else
 	const size_t imageSize = 320 * 200;
 	Uint8 *image = calloc(imageSize, 1);
 
@@ -101,4 +110,5 @@ void JE_loadPCX(const char *filename) // this is only meant to load tshp2.pcx
 		memcpy((Uint8 *)screen->pixels + y * screen->pitch, image + y * 320, 320);
 
 	free(image);
+#endif
 }

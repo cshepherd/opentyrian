@@ -32,6 +32,9 @@
 void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
 	TRACE(trace_spr("pix", surface, -1, 0, x, y, 1, 1, c));
+#ifdef __FGX__
+	FGX_LIST(FGXP_PIX, surface, x, y, 1, 1, c);
+#endif
 	/* Bad things happen if we don't clip */
 	if (x <  surface->pitch && y <  surface->h)
 	{
@@ -43,6 +46,14 @@ void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 {
 	TRACE(trace_spr("pix3", surface, -1, 0, x-1, y-1, 3, 3, c));
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (surface->pitch == 320 && x > 0 && x < 319 && y > 0 && y < surface->h - 1)
+	{
+		FGX_TOUCH(surface, x - 1, y - 1, 3, 3);
+		fgx_page_cross(surface->pixels, x, y, c);
+		return;
+	}
+#endif
 	/* Originally implemented as several direct accesses */
 	JE_pix(surface, x, y, c);
 	JE_pix(surface, x - 1, y, c);
@@ -55,7 +66,9 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1
 {
 	TRACE(trace_spr("rect", surface, -1, 0, a, b, c-a+1, d-b+1, e));
 #if defined(__FGX__) && defined(TYR_CARD)
-	fgx_card_dirty(surface, a, b, c - a + 1, d - b + 1);
+	FGX_LIST(FGXP_RECT, surface, a, b, c - a + 1, d - b + 1, e);
+	if (!fgxp_tracking)
+		fgx_card_dirty(surface, a, b, c - a + 1, d - b + 1);
 #endif
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
@@ -63,6 +76,13 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1
 		Uint8 *vga = surface->pixels;
 		unsigned int i;  // up to 64,000
 
+#if defined(__FGX__) && defined(TYR_CARD)
+		if (surface->pitch == 320 && (a == c || b == d))  // a line
+		{
+			fgx_page_fill(vga + (unsigned)b * 320U + a, c - a + 1, d - b + 1, e);
+			return;
+		}
+#endif
 		/* Top line */
 		memset(&vga[b * surface->pitch + a], e, c - a + 1);
 
@@ -97,6 +117,9 @@ void fill_rectangle_xy(SDL_Surface *surface, int x, int y, int x2, int y2, Uint8
 void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
 {
 	TRACE(trace_spr("shade", surface, -1, 0, a, b, c-a+1, d-b+1, 0));
+#ifdef __FGX__
+	FGX_LIST(FGXP_SHADE, surface, a, b, c - a + 1, d - b + 1, 0);
+#endif
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{
@@ -123,6 +146,9 @@ void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2
 void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
 {
 	TRACE(trace_spr("bright", surface, -1, 0, a, b, c-a+1, d-b+1, 0));
+#ifdef __FGX__
+	FGX_LIST(FGXP_BRIGHT, surface, a, b, c - a + 1, d - b + 1, 0);
+#endif
 	if (a < surface->pitch && b < surface->h &&
 	    c < surface->pitch && d < surface->h)
 	{

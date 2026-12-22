@@ -16,6 +16,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 #include "game_menu.h"
 
 #include "backgrnd.h"
@@ -160,6 +163,10 @@ JE_longint JE_cashLeft(void)
 
 	return tempL;
 }
+
+#if defined(__FGX__) && defined(TYR_CARD)
+static bool navScreenDrawn;  // JE_updateNavScreen had something to draw
+#endif
 
 void JE_itemScreen(void)
 {
@@ -884,11 +891,18 @@ void JE_itemScreen(void)
 					if (curMenu == MENU_PLAY_NEXT_LEVEL)
 					{
 						JE_updateNavScreen();
+#if defined(__FGX__) && defined(TYR_CARD)
+						if (!navScreenDrawn)  // and nor has what is written beside it
+							goto nav_as_it_was;
+#endif
 						JE_drawMainMenuHelpText();
 						JE_drawMenuHeader();
 						JE_drawMenuChoices();
 						if (extraGame)
 							JE_dString(VGAScreen, 170, 140, miscText[68 - 1], FONT_SHAPES);
+#if defined(__FGX__) && defined(TYR_CARD)
+nav_as_it_was: ;
+#endif
 					}
 
 					if (curMenu == MENU_DATA_CUBES &&
@@ -1985,6 +1999,28 @@ void JE_updateNavScreen(void)
 
 	tempNavX = roundf(navX);
 	tempNavY = roundf(navY);
+#if defined(__FGX__) && defined(TYR_CARD)
+	/* Most of the time nothing on it has moved.  The first three after the
+	 * background was put back are drawn: by then the writing over it has settled. */
+	static JE_integer drawn[6];
+	static unsigned int drawnOn, drawnTimes;
+	const JE_integer now[6] = { tempNavX, tempNavY, planetAni, currentDotNum, curSel[MENU_PLAY_NEXT_LEVEL], mapOrigin };
+	const bool tracking = fgxp_tracking;
+
+	if (drawnOn != fgxp_copies)
+	{
+		drawnOn = fgxp_copies;
+		drawnTimes = 0;
+	}
+	navScreenDrawn = !tracking || drawnTimes < 3 || memcmp(drawn, now, sizeof(now)) != 0;
+	if (!navScreenDrawn)
+		goto drawn_already;
+	drawnTimes++;
+	memcpy(drawn, now, sizeof(now));
+	FGX_TOUCH(VGAScreen, 0, 0, sprite(OPTION_SHAPES, 28)->width, 200);
+	FGX_TOUCH(VGAScreen, 314, 0, 6, 200);
+	fgxp_tracking = false;
+#endif
 	fill_rectangle_xy(VGAScreen, 19, 16, 135, 169, 2);
 	JE_drawNavLines(true);
 	JE_drawNavLines(false);
@@ -2003,6 +2039,11 @@ void JE_updateNavScreen(void)
 		JE_drawPlanet(mapOrigin - 1);
 
 	blit_sprite(VGAScreenSeg, 0, 0, OPTION_SHAPES, 28);  // navigation screen interface
+#if defined(__FGX__) && defined(TYR_CARD)
+	fill_rectangle_xy(VGAScreen, 314, 0, 319, 199, 230);
+	fgxp_tracking = tracking;
+drawn_already:
+#endif
 
 	if (curSel[MENU_PLAY_NEXT_LEVEL] < menuChoices[MENU_PLAY_NEXT_LEVEL])
 	{
@@ -2025,7 +2066,9 @@ void JE_updateNavScreen(void)
 	if (fabsf(newNavY - navY) < 1)
 		navY = newNavY;
 
+#if !(defined(__FGX__) && defined(TYR_CARD))
 	fill_rectangle_xy(VGAScreen, 314, 0, 319, 199, 230);
+#endif
 
 	if (planetAniWait > 0)
 	{
@@ -2211,6 +2254,9 @@ void JE_scaleBitmap(SDL_Surface *dst_bitmap, SDL_Surface *src_bitmap,  int x1, i
 
 	//Okay, it's time to loop through and add bits of A to a rectangle in B
 	Uint8 *dst = dst_bitmap->pixels;  /* 8-bit specific */
+#if defined(__FGX__) && defined(TYR_CARD)
+	FGX_TOUCH(dst_bitmap, x1, y1, w, h);
+#endif
 	const Uint8 *src, *src_w;  /* 8-bit specific */
 
 	dst += y1 * dst_bitmap->pitch + x1;
@@ -3062,6 +3108,9 @@ void JE_drawShipSpecs(SDL_Surface * screen, SDL_Surface * temp_screen)
 	 * We can't work in place.  In fact we'll need to overlay the result
 	 * To avoid our temp screen dependence this has been rewritten to
 	 * only write one line at a time.*/
+#if defined(__FGX__) && defined(TYR_CARD)
+	FGX_TOUCH(screen, 0, 0, 320, 200);
+#endif
 	dst = screen->pixels;
 	src = temp_screen->pixels;
 	for (int y = 0; y < screen->h; y++)
@@ -3154,12 +3203,21 @@ void JE_weaponSimUpdate(void)
 
 void JE_weaponViewFrame(void)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	// All of it is drawn, the most a pixel at a time: noted once.
+	const bool tracking = fgxp_tracking;
+	FGX_TOUCH(VGAScreen, 0, 0, 160, 200);
+	fgxp_tracking = false;
+#endif
 	fill_rectangle_xy(VGAScreen, 8, 8, 143, 182, 0);
 
 	/* JE: (* Port Configuration Display *)
 	(*    drawportconfigbuttons;*/
 
 	update_and_draw_starfield(VGAScreen, 1);
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgxp_tracking = tracking;
+#endif
 
 	player[0].mouseX = player[0].x;
 	player[0].mouseY = player[0].y;
@@ -3226,6 +3284,9 @@ void JE_weaponViewFrame(void)
 
 	simulate_player_shots();
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgxp_tracking = false;
+#endif
 	blit_sprite(VGAScreenSeg, 0, 0, OPTION_SHAPES, 12); // upgrade interface
 
 	/*========================Power Bar=========================*/
@@ -3266,6 +3327,9 @@ void JE_weaponViewFrame(void)
 	fill_rectangle_xy(VGAScreen, 145, temp-1, 149, temp-1, temp2);
 
 	lastPower = temp;
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgxp_tracking = tracking;
+#endif
 
 	//JE_waitFrameCount();  TODO: didn't do anything?
 }

@@ -32,6 +32,12 @@ bool mouse_has_three_buttons = true;
 bool mouseInactive = true;
 JE_byte mouseCursor;
 
+#ifdef __FGX__
+/* There is none to draw. */
+void JE_mouseStart(void) { }
+void JE_mouseStartFilter(Uint8 filter) { (void)filter; }
+void JE_mouseReplace(void) { }
+#else
 static JE_word mouseGrabX, mouseGrabY;
 static JE_byte mouseGrabShape[24 * 28];
 
@@ -156,3 +162,4 @@ void JE_mouseReplace(void)  // FKA NewShape.MouseReplace
 
 	JE_drawShapeTypeOne(mouseGrabX, mouseGrabY, mouseGrabShape);
 }
+#endif

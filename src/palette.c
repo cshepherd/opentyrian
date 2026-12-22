@@ -162,32 +162,69 @@ void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, un
 	}
 }
 
-static int diff[256][3];  // shared by the fades: 1.5 KB of a 64 KB data bank on FGX
+#if defined(__FGX__) && defined(TYR_CARD)
+/* The card's colours alone change, in as many steps as elsewhere. */
+static void fade_on_card(const SDL_Color *to, const SDL_Color *solid, int steps, unsigned int first_color, unsigned int last_color)
+{
+	Uint16 *const now = fgx_card_colours();
+	const bool stepped = fgx_fade_start(palette, to, solid, steps, first_color, last_color) && now != NULL;
+
+	TRACE_CTL(trace_fading = true);
+	fgx_card_fade();
+	for (; steps > 0; steps--)
+	{
+		setFrameCount(1);
+
+		if (steps > 1)
+		{
+			if (stepped)
+			{
+				fgx_fade_step(now, first_color, last_color);
+				fgx_card_colours_now();
+			}
+		}
+		else
+		{
+			for (unsigned int i = first_color; i <= last_color; i++)
+			{
+				const SDL_Color *const c = solid != NULL ? solid : &to[i];
+
+				palette[i] = *c;
+				rgb_palette[i] = SDL_MapRGB(main_window_tex_format, palette[i].r, palette[i].g, palette[i].b);
+			}
+			fgx_card_palette_now();
+		}
+		TRACE_CTL(trace_frame(0));
+
+		waitUntilElapsed();
+	}
+	TRACE_CTL(trace_fading = false);
+
+	// Discard input during fade.
+	keyboardClearInput();
+	mouseClearInput();
+}
+#else
+static int diff[256][3];  // shared by the fades
+#endif
 
 void fade_palette(Palette colors, int steps, unsigned int first_color, unsigned int last_color)
 {
 	assert(steps > 0);
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fade_on_card(colors, NULL, steps, first_color, last_color);
+#else
 	init_step_fade_palette(diff, colors, first_color, last_color);
 	
 	TRACE_CTL(trace_fading = true);
-#if defined(__FGX__) && defined(TYR_CARD)
-	if (!trace_virtual())
-		steps = (steps + 3) / 4;  // a step takes longer than its share here
-	fgx_card_fade();
-#endif
 	for (; steps > 0; steps--)
 	{
 		setFrameCount(1);
 		
 		step_fade_palette(diff, steps, first_color, last_color);
 		
-#if defined(__FGX__) && defined(TYR_CARD)
-		fgx_card_palette_now();
-		TRACE_CTL(trace_frame(0));
-#else
 		JE_showVGA();
-#endif
 		
 		waitUntilElapsed();
 	}
@@ -196,32 +233,26 @@ void fade_palette(Palette colors, int steps, unsigned int first_color, unsigned 
 	// Discard input during fade.
 	keyboardClearInput();
 	mouseClearInput();
+#endif
 }
 
 void fade_solid(SDL_Color color, int steps, unsigned int first_color, unsigned int last_color)
 {
 	assert(steps > 0);
 	
+#if defined(__FGX__) && defined(TYR_CARD)
+	fade_on_card(NULL, &color, steps, first_color, last_color);
+#else
 	init_step_fade_solid(diff, color, first_color, last_color);
 	
 	TRACE_CTL(trace_fading = true);
-#if defined(__FGX__) && defined(TYR_CARD)
-	if (!trace_virtual())
-		steps = (steps + 3) / 4;  // a step takes longer than its share here
-	fgx_card_fade();
-#endif
 	for (; steps > 0; steps--)
 	{
 		setFrameCount(1);
 		
 		step_fade_palette(diff, steps, first_color, last_color);
 		
-#if defined(__FGX__) && defined(TYR_CARD)
-		fgx_card_palette_now();
-		TRACE_CTL(trace_frame(0));
-#else
 		JE_showVGA();
-#endif
 		
 		waitUntilElapsed();
 	}
@@ -230,6 +261,7 @@ void fade_solid(SDL_Color color, int steps, unsigned int first_color, unsigned i
 	// Discard input during fade.
 	keyboardClearInput();
 	mouseClearInput();
+#endif
 }
 
 void fade_black(int steps)

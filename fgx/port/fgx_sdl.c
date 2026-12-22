@@ -234,6 +234,13 @@ int SDL_FillRect(SDL_Surface *dst, const SDL_Rect *rect, Uint32 color)
 	if (!clip(dst, &r))
 		return 0;
 	p = (Uint8 *)dst->pixels + r.y * dst->pitch + r.x;
+#ifdef TYR_CARD
+	if (dst->pitch == 320)
+	{
+		fgx_page_fill(p, r.w, r.h, (int)color);
+		return 0;
+	}
+#endif
 	for (y = 0; y < r.h; y++, p += dst->pitch)
 		memset(p, (int)color, r.w);
 	return 0;

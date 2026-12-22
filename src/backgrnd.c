@@ -1266,6 +1266,9 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 
 		if (star->position < 177 * surface->pitch)
 		{
+#if defined(__FGX__) && defined(TYR_CARD)
+			FGX_TOUCH(surface, star->position % 320 - 1, star->position / 320 - 1, 3, 3);
+#endif
 			if (p[star->position] == 0)
 			{
 				p[star->position] = star->color;
