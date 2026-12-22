@@ -1,0 +1,55 @@
+--- a/src/devices/bus/a2bus/a2fpga.cpp
++++ b/src/devices/bus/a2bus/a2fpga.cpp
+@@ -268,6 +268,7 @@
+ 	void draw_layer_line(int line, u32 map, u16 scroll_x, u16 scroll_y, u8 *output);
+ 	void draw_sprite_line(int line, unsigned depth, u8 *output);
+ 	void draw_cell_line(int line, unsigned layer, u8 *output);
++	void log_sprites();
+ 	void draw_tile_row(unsigned tile, unsigned row, bool flip, int x, u8 *output, u8 mode = 0);
+ 	void draw_pixels(const u8 *pixels, int count, bool flip, int x, u8 *output, u8 mode);
+ 	void draw_console_line(int y, u8 *output);
+@@ -890,7 +891,7 @@
+ 			m_over.scroll[n] = (m_scroll_bytes[2 * n] | (m_scroll_bytes[2 * n + 1] << 8)) & 0x3ff;
+ 		m_over.layers = data & 0x1f;
+ 		break;
+-	case REG_SPRITES: m_sprites_commit = true; break;
++	case REG_SPRITES: m_sprites_commit = true; log_sprites(); if (std::getenv("A2FLOG")) { static int n; if (n++ % 500 == 0) { u32 q = 0; for (auto v : m_palette) q += v; std::fprintf(stderr, "%.4f sprites: control %02x format %d palsum %u\n", machine().time().as_double(), m_control, m_ext_format, q); } } break;
+ 	case REG_CELLS:
+ 		m_over.places = m_cell_places;
+ 		m_over.cells = data & 0x03;
+@@ -1112,6 +1113,7 @@
+ 		const u8 previous = m_control;
+ 		const bool previous_wide = m_wide;
+ 		m_control = control_valid(data, m_ext_format) ? data : 0x48;
++		if (std::getenv("A2FLOG")) std::fprintf(stderr, "%.4f port0 <- %02x (was %02x, format %d) now %02x pc %s\n", machine().time().as_double(), data, previous, m_ext_format, m_control, machine().describe_context().c_str());
+ 		m_wide = ((m_control & 7) == MODE_EXTENDED) && (m_ext_format == EXT_PIXELS_720P);
+ 		if (((previous ^ m_control) & 0x87) || (previous_wide != m_wide))
+ 		{
+@@ -2171,3 +2173,27 @@
+ 			a2bus_a2fpga_device,
+ 			"a2fpga",
+ 			"A2FPGA IIgs Video and Sound Card")
++
++// scratch: A2SPR=file: a hash of each tick's sprites -- place, size, mode and pixels, not tile numbers -- and the layers' places
++void a2bus_a2fpga_device::log_sprites()
++{
++	static const char *name = std::getenv("A2SPR");
++	static FILE *f = name ? std::fopen(name, "w") : nullptr;
++	if (!f) return;
++	const u8 *t = reinterpret_cast<const u8 *>(&m_sprites[0]);
++	u64 h = 14695981039346656037ull; int n = 0;
++	auto add = [&h] (u8 v) { h = (h ^ v) * 1099511628211ull; };
++	for (int i = 0; i < 256; i++)
++	{
++		const u8 *e = t + i * 8;
++		const u16 a = e[4] | (e[5] << 8);
++		if (!(a & 0x8000)) continue;
++		n++;
++		for (int k = 0; k < 4; k++) add(e[k]);
++		add(e[5] & 0xf0); add(e[6]); add(e[7]);
++		const unsigned w = (e[6] & 3) + 1, hh = ((e[6] >> 2) & 3) + 1, tile = (a & 0x7ff) | (BIT(e[6], 4) << 11);
++		for (unsigned q = 0; q < w * hh * 256; q++) add(m_sdram[(BIT(tile, 11) ? TILES2 : TILES) + (((tile & 0x7ff) * 256 + q) & 0x7ffff)]);
++	}
++	for (auto v : m_cell_places) add(u8(v)), add(u8(v >> 8));
++	std::fprintf(f, "%d %016llx\n", n, (unsigned long long)h); std::fflush(f);
++}

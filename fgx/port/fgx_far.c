@@ -92,7 +92,7 @@ void fgx_far_init(void)
 	miscText       = fgx_far_alloc(HELPTEXT_MISCTEXT_COUNT * sizeof *miscText);
 	mt_global_p    = fgx_far_alloc(sizeof(mt_global));
 	saveFiles_p    = fgx_far_alloc(sizeof(saveFiles));
-	explosions_p   = fgx_far_alloc(sizeof(explosions));
+	explosions_p   = fgx_far_alloc(sizeof(explosions) + 2 * MAX_EXPLOSIONS); /* and FGX_EX_DRAW, tyrian2.c */
 	mainMenuHelp   = fgx_far_alloc(HELPTEXT_MAINMENUHELP_COUNT * sizeof *mainMenuHelp);
 	enemyShot_p    = fgx_far_alloc(sizeof(enemyShot));
 

@@ -17,6 +17,8 @@ void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned
 /* player i's cash in decimal, made again only when it changes */
 const char *fgx_card_cash(unsigned i, unsigned long cash);
 bool fgx_card_replay(SDL_Surface *surface, int x, int y, const char *s, unsigned how);
+/* n sprites the full table has no room for */
+void fgx_card_full(unsigned n);
 void fgx_card_record(void);
 bool fgx_card_text(SDL_Surface *surface, int x, int y, const char *s, unsigned hue, int value);
 bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color);

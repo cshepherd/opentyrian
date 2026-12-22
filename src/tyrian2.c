@@ -101,6 +101,23 @@ inline static void blit_enemy(SDL_Surface *surface, const struct JE_SingleEnemyT
 		blit_sprite2(surface, x, y, *e->sprite2s, index);
 }
 
+#ifdef __FGX__
+/* i = the first of array[i..end-1] (bytes, in the data bank) that the last
+ * arguments, given its value, leave for @L_o; else end: what a loop over
+ * mostly unused slots spends its
+ * time on.  L makes the labels the caller's own. */
+extern int __asm_w0, __asm_w1;
+#define FGX_SCAN(L, i, array, end, ...) \
+	__asm_w0 = (i); \
+	__asm_w1 = (end); \
+	__asm("LDX __asm_w0", "SEP #$20", "MX %10", \
+	    "@" #L "_l", "CPX __asm_w1", "BCS @" #L "_o", \
+	    "LDA " #array ",X", __VA_ARGS__, \
+	    "INX", "BNE @" #L "_l", \
+	    "@" #L "_o", "REP #$20", "MX %00", "STX __asm_w0"); \
+	(i) = __asm_w0
+#endif
+
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
 {
 	TRACE(trace_ev("ENEMYGRP %d", enemyOffset));
@@ -108,6 +125,11 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
+#ifdef __FGX__
+		FGX_SCAN(sd, i, enemyAvail, enemyOffset, "CMP #1", "BNE @sd_o");
+		if (i >= enemyOffset)
+			break;
+#endif
 		if (enemyAvail[i] != 1)
 		{
 			/* One pointer for the enemy: fcc rebuilt &enemy[i] (i * 138)
@@ -768,15 +790,17 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
  *   if (y > 200 - 14) ttl = 0; else { draw; ttl--; }
  *
  * -- in 16-bit int arithmetic, the compare signed.  The slots to be drawn
- * go to fgx_ex_draw (their ttl already decremented: the draw does not read
+ * go to FGX_EX_DRAW (their ttl already decremented: the draw does not read
  * it, and draws change no state, so drawing them after is the same); returns
- * how many.  One call, not one per explosion: the call was most of the cost.  explosions is far (fgx_far.c): _fcc_fpr4 points
- * at the current Explosion and [dp],Y reads its fields, at fcc's offsets
+ * how many.  One call, not one per explosion: the call was most of the cost.
+ * The fields are at fcc's offsets
  * (ttl 0, x 2, y 4, sprite 6, followPlayer 8, fixedPosition 9, deltaY 10;
  * 12 bytes), checked on the first call. */
 static int fgx_ex_args[3];
 
-int fgx_ex_draw[MAX_EXPLOSIONS];  /* the slots fgx_explosion_update kept, in order */
+
+/* The kept slots' addresses in their bank, past the table (fgx_far.c). */
+#define FGX_EX_DRAW ((Uint16 *)((char *)&explosions[0] + 2400))
 
 static int fgx_explosion_update(void)
 {
@@ -786,7 +810,7 @@ static int fgx_explosion_update(void)
 	{
 		const char *e = (const char *)&explosions[0];
 
-		if (sizeof(Explosion) != 12 ||
+		if (sizeof(Explosion) != 12 || sizeof(explosions) != 2400 ||
 		    (const char *)&explosions[0].ttl != e ||
 		    (const char *)&explosions[0].x - e != 2 ||
 		    (const char *)&explosions[0].y - e != 4 ||
@@ -807,122 +831,274 @@ static int fgx_explosion_update(void)
 	fgx_ex_args[2] = explosionFollowAmountY;
 	__asm_p0 = (char *)&explosions[0];
 	__asm_p1 = (char *)fgx_ex_args;
+	/* DBR is the explosions' bank, X a slot's address in it.  The scan reads
+	 * eight ttls at a time, up to seven slots past the end, so a hit is
+	 * checked against the end.  _fcc_fpr2: explodeMove,
+	 * explosionFollowAmountX; _fcc_fpr3: explosionFollowAmountY, the end;
+	 * _fcc_fpr5: where the next one kept is noted.  y > 186 ends an
+	 * explosion undrawn. */
 	__asm(
 	    "LDA __asm_p1",
 	    "STA _fcc_fpr1",
 	    "LDA __asm_p1+2",
 	    "STA _fcc_fpr1+2",
 	    "LDA [_fcc_fpr1]",
-	    "STA _fcc_fpr2",           /* explodeMove */
+	    "STA _fcc_fpr2",
 	    "LDY #2",
 	    "LDA [_fcc_fpr1],Y",
-	    "STA _fcc_fpr2+2",         /* explosionFollowAmountX */
+	    "STA _fcc_fpr2+2",
 	    "LDY #4",
 	    "LDA [_fcc_fpr1],Y",
-	    "STA _fcc_fpr3",           /* explosionFollowAmountY */
+	    "STA _fcc_fpr3",
 	    "LDA __asm_p0",
-	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
-	    "STA _fcc_fpr0+2",
-	    "STZ _fcc_fpr5",           /* 2 * the number kept */
-	    "LDY #0",                  /* Y: byte offset of the slot */
-	    "LDX #0",                  /* X: the slot */
-	    "@xs_lp",
-	    "LDA [_fcc_fpr0],Y",
-	    "AND #$00FF",
-	    "BNE @xs_live",
-	    "@xs_next",
-	    "INX",
-	    "CPX #200",                /* MAX_EXPLOSIONS */
-	    "BCC @xs_more",
-	    "BRL @xs_out",
-	    "@xs_more",
-	    "TYA",
+	    "TAX",
 	    "CLC",
-	    "ADC #12",
-	    "TAY",
-	    "BRA @xs_lp",
-	    "@xs_live",
-	    "STY _fcc_fpr3+2",         /* the slot's offset, kept */
-	    "TYA",
-	    "CLC",
-	    "ADC _fcc_fpr0",
-	    "STA _fcc_fpr4",
-	    "LDA _fcc_fpr0+2",
-	    "ADC #0",
-	    "STA _fcc_fpr4+2",         /* _fcc_fpr4: &explosions[slot] */
-	    "LDY #8",
-	    "LDA [_fcc_fpr4],Y",       /* followPlayer | fixedPosition << 8 */
-	    "BIT #$FF00",
-	    "BNE @xs_fixed",
-	    "LDY #6",
-	    "LDA [_fcc_fpr4],Y",
-	    "INC",
-	    "STA [_fcc_fpr4],Y",       /* sprite++ */
-	    "LDY #4",
-	    "LDA [_fcc_fpr4],Y",
-	    "CLC",
-	    "ADC _fcc_fpr2",
-	    "STA [_fcc_fpr4],Y",       /* y += explodeMove */
-	    "BRA @xs_dy",
-	    "@xs_fixed",
-	    "AND #$00FF",
-	    "BEQ @xs_dy",
-	    "LDY #2",
-	    "LDA [_fcc_fpr4],Y",
-	    "CLC",
-	    "ADC _fcc_fpr2+2",
-	    "STA [_fcc_fpr4],Y",       /* x += explosionFollowAmountX */
-	    "LDY #4",
-	    "LDA [_fcc_fpr4],Y",
-	    "CLC",
-	    "ADC _fcc_fpr3",
-	    "STA [_fcc_fpr4],Y",       /* y += explosionFollowAmountY */
-	    "@xs_dy",
-	    "LDY #10",
-	    "LDA [_fcc_fpr4],Y",
-	    "LDY #4",
-	    "CLC",
-	    "ADC [_fcc_fpr4],Y",
-	    "STA [_fcc_fpr4],Y",       /* y += deltaY */
-	    "SEC",
-	    "SBC #187",                /* y > 186, signed: y - 187 >= 0 */
-	    "BVC @xs_nv",
-	    "EOR #$8000",
-	    "@xs_nv",
+	    "ADC #2400",
+	    "STA _fcc_fpr3+2",
+	    "STA _fcc_fpr5",
 	    "SEP #$20",
 	    "MX %10",
-	    "BMI @xs_keep",
-	    "LDA #0",
-	    "STA [_fcc_fpr4]",         /* ttl = 0: not drawn */
-	    "REP #$20",
-	    "MX %00",
-	    "LDY _fcc_fpr3+2",
-	    "BRA @xs_next",
-	    "@xs_keep",
-	    "MX %10",
-	    "LDA [_fcc_fpr4]",
-	    "DEC",
-	    "STA [_fcc_fpr4]",         /* ttl-- */
+	    "PHB",
+	    "LDA __asm_p0+2",
+	    "PHA",
+	    "PLB",
+	    "@xs_lp",
+	    "LDA |$0000,X",
+	    "BNE @xs_h0",
+	    "LDA |$000C,X",
+	    "BNE @xs_h1",
+	    "LDA |$0018,X",
+	    "BNE @xs_h2",
+	    "LDA |$0024,X",
+	    "BNE @xs_h3",
+	    "LDA |$0030,X",
+	    "BNE @xs_h4",
+	    "LDA |$003C,X",
+	    "BNE @xs_h5",
+	    "LDA |$0048,X",
+	    "BNE @xs_h6",
+	    "LDA |$0054,X",
+	    "BNE @xs_h7",
 	    "REP #$20",
 	    "MX %00",
 	    "TXA",
-	    "PHX",
-	    "LDX _fcc_fpr5",
-	    "STA fgx_ex_draw,X",       /* kept: to be drawn */
-	    "INX",
-	    "INX",
-	    "STX _fcc_fpr5",
-	    "PLX",
-	    "LDY _fcc_fpr3+2",
-	    "BRL @xs_next",
+	    "CLC",
+	    "ADC #96",
+	    "TAX",
+	    "CPX _fcc_fpr3+2",
+	    "SEP #$20",
+	    "MX %10",
+	    "BCC @xs_lp",
+	    "BRL @xs_out",
+	    "@xs_h0",
+	    "LDA #0",
+	    "BRA @xs_hit",
+	    "@xs_h1",
+	    "LDA #12",
+	    "BRA @xs_hit",
+	    "@xs_h2",
+	    "LDA #24",
+	    "BRA @xs_hit",
+	    "@xs_h3",
+	    "LDA #36",
+	    "BRA @xs_hit",
+	    "@xs_h4",
+	    "LDA #48",
+	    "BRA @xs_hit",
+	    "@xs_h5",
+	    "LDA #60",
+	    "BRA @xs_hit",
+	    "@xs_h6",
+	    "LDA #72",
+	    "BRA @xs_hit",
+	    "@xs_h7",
+	    "LDA #84",
+	    "@xs_hit",
+	    "REP #$20",
+	    "MX %00",
+	    "AND #$00FF",
+	    "STA _fcc_fpr4",
+	    "TXA",
+	    "CLC",
+	    "ADC _fcc_fpr4",
+	    "TAX",
+	    "CPX _fcc_fpr3+2",
+	    "BCC *+5",
+	    "BRL @xs_out",
+	    "LDA |$0008,X",
+	    "BIT #$FF00",
+	    "BNE @xs_fixed",
+	    "INC |$0006,X",
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC _fcc_fpr2",
+	    "BRA @xs_dy",
+	    "@xs_fixed",
+	    "AND #$00FF",
+	    "BEQ @xs_y",
+	    "LDA |$0002,X",
+	    "CLC",
+	    "ADC _fcc_fpr2+2",
+	    "STA |$0002,X",
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC _fcc_fpr3",
+	    "BRA @xs_dy",
+	    "@xs_y",
+	    "LDA |$0004,X",
+	    "@xs_dy",
+	    "CLC",
+	    "ADC |$000A,X",
+	    "STA |$0004,X",
+	    "SEC",
+	    "SBC #187",
+	    "BVC @xs_nv",
+	    "EOR #$8000",
+	    "@xs_nv",
+	    "BMI @xs_keep",
+	    "SEP #$20",
+	    "MX %10",
+	    "STZ |$0000,X",
+	    "REP #$20",
+	    "MX %00",
+	    "BRA @xs_next",
+	    "@xs_keep",
+	    "SEP #$20",
+	    "MX %10",
+	    "DEC |$0000,X",
+	    "REP #$20",
+	    "MX %00",
+	    "LDY _fcc_fpr5",
+	    "TXA",
+	    "STA |$0000,Y",
+	    "INY",
+	    "INY",
+	    "STY _fcc_fpr5",
+	    "@xs_next",
+	    "TXA",
+	    "CLC",
+	    "ADC #12",
+	    "TAX",
+	    "CPX _fcc_fpr3+2",
+	    "SEP #$20",
+	    "MX %10",
+	    "BCS @xs_out",
+	    "BRL @xs_lp",
 	    "@xs_out",
+	    "REP #$20",
+	    "MX %00",
+	    "PLB",
 	    "LDA _fcc_fpr5",
+	    "SEC",
+	    "SBC _fcc_fpr3+2",
 	    "LSR",
 	    "STA __asm_w0"
 	);
 	return __asm_w0;
 }
+
+#ifdef TYR_CARD
+/* The kept explosions from the k'th on, as card sprites, for as long as each
+ * has its pattern on the card and the table has room (blit_sprite2's fast
+ * path, fgx_card.c, without the call): the first it did not draw. */
+static int fgx_explosion_blit(int k, int n)
+{
+	__asm_p0 = (char *)FGX_EX_DRAW;
+	__asm_w0 = k * 2;
+	__asm_w1 = n * 2;
+	fc_m = explosionTransparent ? FGX_AVERAGE << 8 : FGX_COVER << 8;
+	__asm(
+	    "LDA fgxc_tiles",
+	    "STA _fcc_fpr0",
+	    "LDA fgxc_tiles+2",
+	    "STA _fcc_fpr0+2",
+	    "LDA fgxc_p",
+	    "STA _fcc_fpr1",
+	    "LDA fgxc_p+2",
+	    "STA _fcc_fpr1+2",
+	    "LDA fgxc_slots",
+	    "STA _fcc_fpr3",
+	    "LDA fgxc_show",
+	    "STA _fcc_fpr3+2",
+	    "LDA fc_m",
+	    "STA _fcc_fpr4",
+	    "LDA fgxc_n",
+	    "STA _fcc_fpr4+2",
+	    "LDA __asm_p0",
+	    "CLC",
+	    "ADC __asm_w1",
+	    "STA _fcc_fpr5+2",
+	    "LDA __asm_p0",
+	    "CLC",
+	    "ADC __asm_w0",
+	    "STA _fcc_fpr5",
+	    "SEP #$20",
+	    "MX %10",
+	    "PHB",
+	    "LDA __asm_p0+2",
+	    "PHA",
+	    "PLB",
+	    "REP #$20",
+	    "MX %00",
+	    "@xb_lp",
+	    "LDY _fcc_fpr5",
+	    "CPY _fcc_fpr5+2",
+	    "BCS @xb_out",
+	    "LDA _fcc_fpr4+2",
+	    "CMP #256",
+	    "BCS @xb_out",
+	    "LDX |$0000,Y",
+	    "LDA |$0006,X",
+	    "INC",
+	    "ASL",
+	    "CMP _fcc_fpr3",
+	    "BCS @xb_out",
+	    "ASL",
+	    "TAY",
+	    "LDA [_fcc_fpr0],Y",
+	    "BEQ @xb_out",
+	    "STA _fcc_fpr2",
+	    "INC _fcc_fpr4+2",
+	    "LDA _fcc_fpr1",
+	    "SEC",
+	    "SBC #8",
+	    "STA _fcc_fpr1",
+	    "LDA |$0002,X",
+	    "CLC",
+	    "ADC #136",
+	    "STA [_fcc_fpr1]",
+	    "LDY #2",
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC #80",
+	    "STA [_fcc_fpr1],Y",
+	    "LDY #4",
+	    "LDA _fcc_fpr2",
+	    "ORA _fcc_fpr3+2",
+	    "STA [_fcc_fpr1],Y",
+	    "LDY #6",
+	    "LDA _fcc_fpr4",
+	    "BIT _fcc_fpr2",
+	    "BPL *+5",
+	    "ORA #$0010",
+	    "STA [_fcc_fpr1],Y",
+	    "INC _fcc_fpr5",
+	    "INC _fcc_fpr5",
+	    "BRA @xb_lp",
+	    "@xb_out",
+	    "PLB",
+	    "LDA _fcc_fpr1",
+	    "STA fgxc_p",
+	    "LDA _fcc_fpr4+2",
+	    "STA fgxc_n",
+	    "LDA _fcc_fpr5",
+	    "SEC",
+	    "SBC __asm_p0",
+	    "STA __asm_w0"
+	);
+	return __asm_w0 / 2;
+}
+#endif
 #endif
 
 void JE_main(void)
@@ -1684,6 +1860,11 @@ level_loop:
 #endif
 	for (int z = 0; z < MAX_PWEAPON; z++)
 	{
+#ifdef __FGX__
+		FGX_SCAN(sp, z, shotAvail, MAX_PWEAPON, "BNE @sp_o");
+		if (z >= MAX_PWEAPON)
+			break;
+#endif
 		if (shotAvail[z] != 0)
 		{
 			bool is_special = false;
@@ -2058,6 +2239,11 @@ draw_player_shot_loop_end:
 		/* Draw Enemy Shots */
 		for (int z = 0; z < ENEMY_SHOT_MAX; z++)
 		{
+#ifdef __FGX__
+			FGX_SCAN(se, z, enemyShotAvail, ENEMY_SHOT_MAX, "BEQ @se_o");
+			if (z >= ENEMY_SHOT_MAX)
+				break;
+#endif
 			if (enemyShotAvail[z] == 0)
 			{
 				/* One pointer for the shot: fcc rebuilt &enemyShot[z], a far
@@ -2228,7 +2414,21 @@ draw_player_shot_loop_end:
 	const int fgx_n = fgx_explosion_update();
 	for (int k = 0; k < fgx_n; k++)
 	{
-		const Explosion *const ex = &explosions[fgx_ex_draw[k]];
+#ifdef TYR_CARD
+		if (fgx_card_on && VGAScreen == game_screen)
+		{
+			if (fgxc_data == explosionSpriteSheet.data)
+				k = fgx_explosion_blit(k, fgx_n);
+			if (k < fgx_n && fgxc_n >= 256)
+			{
+				fgx_card_full(fgx_n - k);
+				break;
+			}
+			if (k >= fgx_n)
+				break;
+		}
+#endif
+		const Explosion *const ex = (const Explosion *)((const char *)&explosions[0] + (FGX_EX_DRAW[k] - (Uint16)(unsigned long)&explosions[0]));
 
 		if (explosionTransparent)
 			blit_sprite2_blend(VGAScreen, ex->x, ex->y, explosionSpriteSheet, ex->sprite + 1);

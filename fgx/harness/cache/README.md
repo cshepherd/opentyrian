@@ -21,3 +21,8 @@ Placement, for fgx-tyrian's `src/userland/tyrian/link.order`:
 
 Record again from the new build before the last search: the compiler's helpers
 sit after the functions and move with them.
+
+`relayout.sh TAG OUT` does all of that for a build. `mame-a2spr.patch` (on the
+overlay's a2fpga.cpp) writes a hash of each tick's sprites with `A2SPR=file`:
+places, modes and pixels, not tile numbers. `spr.sh REF TAG DEMO...` compares
+two builds with it, tick by tick.

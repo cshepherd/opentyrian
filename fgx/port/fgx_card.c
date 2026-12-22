@@ -804,6 +804,11 @@ static void shape_dirty(SDL_Surface *surface, int x, int y, unsigned table, unsi
 		fgx_card_dirty(surface, x, y, sprite(table, index)->width, sprite(table, index)->height);
 }
 
+void fgx_card_full(unsigned n)
+{
+	st->full += n;
+}
+
 const char *fgx_card_cash(unsigned i, unsigned long cash)
 {
 	if (st->cash[i].s[0] == '\0' || st->cash[i].n != cash) {
