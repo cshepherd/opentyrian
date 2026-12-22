@@ -111,6 +111,12 @@ static void io_wr(int port, int v)
 	__asm("LDX __asm_w0", "SEP #$20", "LDA __asm_w1", "STAL $E0C0B0,X", "REP #$20");
 }
 
+/* The card has the wide port (feature bit 15, GS_EXTENSIONS.md): index bit 14
+ * makes $C0BC data too until $C0B7 is written, so a 16-bit store there sends
+ * two bytes.  On a TransWarp a store waits about 2 us for the IIgs's bus,
+ * whatever it carries, and that is most of what sending costs. */
+bool fgxc_wide;                    /* not static: the assembly names it */
+
 /* n bytes from p to the register file from index, up to 64 at a time with
  * interrupts off (the console's driver uses the index too).  Eight at a time
  * from the data bank, then what is left: the table, a thousand bytes a tick,
@@ -126,8 +132,24 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	    "LDA __asm_w0", "STA _fcc_fpr1",
 	    "LDA __asm_w1", "AND #7", "STA _fcc_fpr2",
 	    "LDX _fcc_fpr0",
-	    "LDA __asm_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BEQ @fc_e",
+	    "LDA __asm_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BNE *+5", "BRL @fc_e",
+	    "LDA fgxc_wide", "AND #$00FF", "STA _fcc_fpr2+2",
 	    "PHB", "SEP #$20", "MX %10", "LDA _fcc_fpr0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "LDA _fcc_fpr2+2", "BEQ @fc_o",
+	    /* the wide port */
+	    "@fw_o", "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "ORA #$40", "STAL $E0C0BC",
+	    "REP #$20", "MX %00",
+	    "LDY #8",
+	    "@fw_r",
+	    "LDA |$0000,X", "STAL $E0C0BC", "LDA |$0002,X", "STAL $E0C0BC",
+	    "LDA |$0004,X", "STAL $E0C0BC", "LDA |$0006,X", "STAL $E0C0BC",
+	    "TXA", "CLC", "ADC #8", "TAX",
+	    "DEC _fcc_fpr1+2", "BEQ @fw_p", "DEY", "BNE @fw_r",
+	    "@fw_p", "SEP #$20", "MX %10", "STAL $E0C0B7",   /* and it is shut */
+	    "PLP", "MX %00",
+	    "LDA _fcc_fpr1", "CLC", "ADC #64", "STA _fcc_fpr1",
+	    "LDA _fcc_fpr1+2", "BNE @fw_o", "BEQ @fc_b",
 	    "@fc_o", "PHP", "SEI", "SEP #$20", "MX %10",
 	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "STAL $E0C0BC",
 	    "LDY #8",
@@ -141,7 +163,7 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	    "@fc_p", "PLP", "MX %00",
 	    "LDA _fcc_fpr1", "CLC", "ADC #64", "STA _fcc_fpr1",
 	    "LDA _fcc_fpr1+2", "AND #$00FF", "BNE @fc_o",
-	    "PLB",
+	    "@fc_b", "PLB",
 	    "@fc_e", "LDY _fcc_fpr2", "BEQ @fc_x",
 	    /* the index of the rest: from the start, less what is left */
 	    "LDA __asm_w0", "CLC", "ADC __asm_w1", "SEC", "SBC _fcc_fpr2", "STA _fcc_fpr1",
@@ -1476,6 +1498,7 @@ void fgx_card_init(void)
 		fprintf(stderr, "tyrian: no A2FPGA card; drawing nothing\n");
 		return;
 	}
+	fgxc_wide = (io_get(0x000E) & 0x80) != 0 && getenv("TYR_NARROW") == NULL;
 	card_buf = malloc(4096);
 	st = calloc(1, sizeof *st);
 	tbl = calloc(1, STAR_AT + MAX_STARS * 10);
