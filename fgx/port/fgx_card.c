@@ -504,6 +504,18 @@ static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mo
 }
 
 
+Uint16 *fgx_card_sheet(Sprite2_array s, unsigned *slots)
+{
+	const int e = s.data == NULL ? -1 : sheet_entry(s);
+
+	if (e < 0)
+		return NULL;
+	cur_tiles = sheet[e].tile;     /* what goes with last_data */
+	cur_slots = sheet[e].count * 2;
+	*slots = cur_slots;
+	return cur_tiles;
+}
+
 void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, unsigned index, unsigned mode, bool twobytwo)
 {
 	Sprite2_array s;

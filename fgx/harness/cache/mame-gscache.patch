@@ -1,15 +1,15 @@
 --- a/src/devices/cpu/g65816/g65816.cpp
 +++ b/src/devices/cpu/g65816/g65816.cpp
-@@ -235,11 +235,74 @@
- /* ======================================================================== */
+@@ -236,10 +236,78 @@
  
  #define ADDRESS_65816(A) ((A)&0x00ffffff)
-+
+ 
 +
 +// ---- scratch: passive cache models (GSCACHE=out file).  Counting runs while
 +// the game's profiler holds the interrupt vector at $E10010.
 +#include <cstdlib>
 +#include <cstdio>
++#include <cstring>
 +#include <vector>
 +namespace {
 +struct gsc_rec { u32 cyc, ops, code[4], data[4], writes, slow, reads; };
@@ -31,6 +31,10 @@
 +		const u32 k = a | (kind << 24);
 +		if (rl && k == ra + rl) rl++; else { flush(); ra = k; rl = 1; }
 +	}
++	// GSTICK=address of a once-a-tick entry, GSTICKS=a-b,c-d: count only then
++	const char *ta = std::getenv("GSTICK"), *tr = std::getenv("GSTICKS");
++	u32 tickpc = ta ? std::strtoul(ta, nullptr, 16) : 0; int tick = -1; bool prof = false;
++	bool inwin() { if (!ta || !tr) return true; for (const char *q = tr; q && *q; ) { int a, b; if (std::sscanf(q, "%d-%d", &a, &b) == 2 && tick >= a && tick < b) return true; q = std::strchr(q, ','); if (q) q++; } return false; }
 +	bool on = false; int patches = 0; u32 pc = 0; u64 last = 0;
 +	gsc_rec *h = nullptr;
 +	std::vector<u32> tag[4];
@@ -49,16 +53,16 @@
 +	void write(u32 a, u8 v) {
 +		if (a == 0xe10013) {
 +			const bool want = v != 0x7c; // FGX's kernel bank here; anything else is the game's stub
-+			if (want && !on) { std::free(h); h = (gsc_rec *)std::calloc(1 << 24, sizeof(gsc_rec)); }
-+			if (!want && on) { dump(); if (tf) { flush(); std::fclose(tf); tf = nullptr; } }
-+			on = want; std::fprintf(stderr, "gscache: vector bank %02x\n", v);
++			if (want && !prof) { tick = -1; std::free(h); h = (gsc_rec *)std::calloc(1 << 24, sizeof(gsc_rec)); }
++			if (!want && prof) { dump(); if (tf) { flush(); std::fclose(tf); tf = nullptr; } }
++			prof = want; on = want && inwin(); std::fprintf(stderr, "gscache: vector bank %02x\n", v);
 +		}
 +		if (on) { h[pc].writes++; if (slow(a)) h[pc].slow++; }
 +		if (slow(a)) return;
 +		if (on && tout) trace(a, 2);
 +		tag[0][a & 0x7fff] = a >> 15; tag[2][a & 0x1fff] = a >> 13;
 +	}
-+	void op(u32 a, u64 now) { if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; }
++	void op(u32 a, u64 now) { if (prof && ta && a == tickpc) { tick++; on = inwin(); } if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; }
 +	void dump() {
 +		FILE *f = std::fopen(out, "wb"); if (!f) return;
 +		for (u32 i = 0; i < (1 << 24); i++) if (h[i].ops) { std::fwrite(&i, 4, 1, f); std::fwrite(&h[i], sizeof(gsc_rec), 1, f); }
@@ -66,7 +70,7 @@
 +	}
 +} gsc;
 +}
- 
++
  unsigned g65816_device::g65816i_read_8_normal(unsigned address)
  {
  	address = ADDRESS_65816(address);
@@ -75,7 +79,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -247,6 +310,7 @@
+@@ -247,6 +315,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -83,7 +87,7 @@
  	return g65816_read_8_immediate(address);
  }
  
-@@ -254,6 +318,7 @@
+@@ -254,6 +323,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -91,7 +95,7 @@
  	return g65816_read_8_opcode(address);
  }
  
-@@ -270,6 +335,7 @@
+@@ -270,6 +340,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}
@@ -99,7 +103,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -286,6 +352,7 @@
+@@ -286,6 +357,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -107,7 +111,7 @@
  	g65816_write_8(address, MAKE_UINT_8(value));
  }
  
-@@ -302,6 +369,7 @@
+@@ -302,6 +374,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}

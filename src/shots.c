@@ -24,6 +24,10 @@
 #include "video.h"
 #include "varz.h"
 
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
+
 #include <math.h>
 
 // I'm pretty sure the last extra entry is never used.
@@ -705,6 +709,737 @@ int fgx_player_shot_step(int shot_id)
 	}
 	return 1;
 }
+
+#ifdef TYR_CARD
+/* The ordinary shots, moved, drawn and tried against the enemies in one loop
+ * (a tick with 40 shots spent a third of its time on them, most of it on
+ * getting from one shot to the next).  A shot is ordinary when it does not
+ * aim, its sprite is a plain one that is on the card already, and the table
+ * has room; the others go through fgx_player_shot_step(), one at a time.
+ *
+ * All of it is in the bank playerShotData is in, which is the data bank
+ * while the loop runs.  Past the shots (fgx_far.c leaves the room) lie:
+ *   +LIST   the shots in use, from the z asked for: z, address; ends in 0, 0
+ *   +HEAD   0 the y shadows end at (0: there are none); 2 where the next trail goes;
+ *           4 each player's delta_x_shot_move, delta_y_shot_move
+ *   +HEAD+16  a box for each live enemy: x, width, y, height, slot.  A shot at
+ *           (sx, sy) hits when x - sx < width and y - sy < height, unsigned;
+ *           a last one that anything hits, slot 100
+ *   +TRAIL  the trails left, to be made explosions by C: x, y, kind.  Nothing
+ *           here looks at explosions, so they can wait for the loop's end. */
+#define FGX_SR_LIST  3444        /* sizeof(playerShotData): 82 * 42 */
+#define FGX_SR_HEAD  (FGX_SR_LIST + 4 * MAX_PWEAPON + 4)
+#define FGX_SR_TRAIL (FGX_SR_HEAD + 16 + 10 * 101)
+#if FGX_SR_TRAIL + 6 * MAX_PWEAPON > 3444 + FGX_SHOT_ROOM
+#error "FGX_SHOT_ROOM (shots.h) is too small"
+#endif
+
+extern int fgx_live_b[101];
+extern unsigned int fgx_live_y[100];
+extern bool fgx_live_dirty;
+void fgx_live_rebuild(void);
+
+bool fgx_sr_list = true;    /* the list of shots is out of date */
+bool fgx_sr_boxes = true;   /* the enemies' boxes are */
+int fgx_sr_b;               /* the enemy hit */
+Uint16 *fgx_sr_tiles[2];    /* not static: the assembly names these */
+unsigned fgx_sr_slots;
+int fgx_sr_pos;          /* the next shot of the list */
+extern char *__asm_p1;
+extern int __asm_w1, __asm_w2;
+
+/* Once a tick, before the first shot: false if this tick has to be drawn
+ * another way. */
+bool fgx_shot_run_begin(void)
+{
+	int *const head = (int *)((char *)&playerShotData[0] + FGX_SR_HEAD);
+	unsigned n8, n12;
+
+	if (!fgx_card_on || VGAScreen != game_screen)
+		return false;
+	fgx_sr_tiles[0] = fgx_card_sheet(spriteSheet8, &n8);
+	fgx_sr_tiles[1] = fgx_card_sheet(spriteSheet12, &n12);
+	if (fgx_sr_tiles[0] == NULL || fgx_sr_tiles[1] == NULL)
+		return false;
+	fgx_sr_slots = n8 < n12 ? n8 : n12;
+	head[0] = background2 ? 190 : 0;
+	head[2] = player[0].delta_x_shot_move;
+	head[3] = player[0].delta_y_shot_move;
+	head[4] = player[1].delta_x_shot_move;
+	head[5] = player[1].delta_y_shot_move;
+	fgx_sr_list = fgx_sr_boxes = true;
+	return true;
+}
+
+/* The shots in use from z on, but for the last slot (the zinglon's). */
+static void fgx_sr_make_list(int z)
+{
+	__asm_p0 = (char *)&playerShotData[0];
+	__asm_w0 = z;
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDY #3444",
+	    "LDX __asm_w0",
+	    "SEP #$20",
+	    "MX %10",
+	    "@sl_lp",
+	    "CPX #80",
+	    "BCS @sl_end",
+	    "LDA shotAvail,X",
+	    "BNE @sl_one",
+	    "LDA shotAvail+1,X",
+	    "BNE @sl_1",
+	    "LDA shotAvail+2,X",
+	    "BNE @sl_2",
+	    "LDA shotAvail+3,X",
+	    "BNE @sl_3",
+	    "INX",
+	    "INX",
+	    "INX",
+	    "INX",
+	    "BNE @sl_lp",
+	    "@sl_3",
+	    "INX",
+	    "@sl_2",
+	    "INX",
+	    "@sl_1",
+	    "INX",
+	    "CPX #80",
+	    "BCS @sl_end",
+	    "@sl_one",
+	    "REP #$20",
+	    "MX %00",
+	    "TXA",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "STA _fcc_fpr1",
+	    "ASL",                     /* z * 42 = ((z * 4 + z) * 4 + z) * 2 */
+	    "ASL",
+	    "ADC _fcc_fpr1",
+	    "ASL",
+	    "ASL",
+	    "ADC _fcc_fpr1",
+	    "ASL",
+	    "ADC _fcc_fpr0",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "INX",
+	    "SEP #$20",
+	    "MX %10",
+	    "BNE @sl_lp",
+	    "@sl_end",
+	    "REP #$20",
+	    "MX %00",
+	    "LDA #0",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "STA [_fcc_fpr0],Y"
+	);
+	fgx_sr_pos = (int)(unsigned)(unsigned long)__asm_p0 + FGX_SR_LIST;
+	fgx_sr_list = false;
+}
+
+/* The live enemies' boxes: fgx_next_hit_enemy's test (tyrian2.c, which also
+ * checks the layout of enemy) with all but the shot's place worked out. */
+static void fgx_sr_make_boxes(void)
+{
+	if (fgx_live_dirty)
+		fgx_live_rebuild();
+	__asm_p0 = (char *)&playerShotData[0] + FGX_SR_HEAD + 16;
+	__asm(
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr0",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr0+2",
+	    "LDY #0",
+	    "STZ _fcc_fpr1",
+	    "@sb_lp",
+	    "LDX _fcc_fpr1",
+	    "INC _fcc_fpr1",
+	    "INC _fcc_fpr1",
+	    "LDA fgx_live_b,X",
+	    "CMP #100",
+	    "BCS @sb_end",
+	    "STA _fcc_fpr2",
+	    "LDA fgx_live_y,X",
+	    "STA _fcc_fpr2+2",
+	    "LDX _fcc_fpr2",
+	    "LDA enemyAvail,X",
+	    "AND #$00FF",
+	    "BNE @sb_lp",
+	    "LDX _fcc_fpr2+2",
+	    "LDA |$0002,X",            /* ex */
+	    "CLC",
+	    "ADC |$0076,X",            /* + mapoffset */
+	    "STA _fcc_fpr3",
+	    "LDA |$0015,X",            /* enemycycle */
+	    "AND #$00FF",
+	    "BNE @sb_small",
+	    "LDA _fcc_fpr3",
+	    "CLC",
+	    "ADC #24",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #49",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA |$0004,X",            /* ey */
+	    "CLC",
+	    "ADC #16",                 /* -12 + 28 */
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #57",
+	    "BNE @sb_put",
+	    "@sb_small",
+	    "LDA _fcc_fpr3",
+	    "CLC",
+	    "ADC #12",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #25",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC #8",                  /* -6 + 14 */
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #29",
+	    "@sb_put",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA _fcc_fpr2",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "BNE @sb_lp",
+	    "@sb_end",
+	    "LDA #$4000",              /* less any place on the screen: in reach */
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #$FFFF",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #$4000",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #$FFFF",
+	    "STA [_fcc_fpr0],Y",
+	    "INY",
+	    "INY",
+	    "LDA #100",
+	    "STA [_fcc_fpr0],Y"
+	);
+	fgx_sr_boxes = false;
+}
+
+/* The shots from z on, until one needs the caller: returns its slot, which
+ * may be the last one, never looked at.  *how: 0, there are no more; 1, it is
+ * not an ordinary shot, and nothing of it has been done; 2, it has been moved
+ * and drawn, and hits enemy fgx_sr_b (its values are in fgx_ps_*). */
+int fgx_shot_run(int z, int *how)
+{
+	char *const base = (char *)&playerShotData[0];
+	int *const head = (int *)(base + FGX_SR_HEAD);
+	const int *t;
+
+	if (fgx_sr_list)
+		fgx_sr_make_list(z);
+	if (fgx_sr_boxes)
+		fgx_sr_make_boxes();
+	head[1] = (int)(unsigned)(unsigned long)base + FGX_SR_TRAIL;
+	__asm_p0 = (char *)shotAvail;
+	__asm_p1 = (char *)head;
+	/* _fcc_fpr0, 1: the tiles of spriteSheet8 and 12; 2: the card's table;
+	 * 3: shotAvail; 4: entries in the table, the show bits; 5: the place in
+	 * the list, HEAD; 6: the shot's move, then its place; 7: slots of the
+	 * smaller sheet, the tile.  X: the shot.  Short jumps are
+	 * conditional ones that are always taken: past a BRA stack_check.py stops
+	 * counting, and would miss the PLB. */
+	__asm(
+	    "LDA fgx_sr_tiles",
+	    "STA _fcc_fpr0",
+	    "LDA fgx_sr_tiles+2",
+	    "STA _fcc_fpr0+2",
+	    "LDA fgx_sr_tiles+4",
+	    "STA _fcc_fpr1",
+	    "LDA fgx_sr_tiles+6",
+	    "STA _fcc_fpr1+2",
+	    "LDA fgxc_p",
+	    "STA _fcc_fpr2",
+	    "LDA fgxc_p+2",
+	    "STA _fcc_fpr2+2",
+	    "LDA __asm_p0",
+	    "STA _fcc_fpr3",
+	    "LDA __asm_p0+2",
+	    "STA _fcc_fpr3+2",
+	    "LDA fgxc_n",
+	    "STA _fcc_fpr4",
+	    "LDA fgxc_show",
+	    "STA _fcc_fpr4+2",
+	    "LDA fgx_sr_pos",
+	    "STA _fcc_fpr5",
+	    "LDA __asm_p1",
+	    "STA _fcc_fpr5+2",
+	    "LDA fgx_sr_slots",
+	    "STA _fcc_fpr7",
+	    "SEP #$20",
+	    "MX %10",
+	    "PHB",
+	    "LDA __asm_p1+2",
+	    "PHA",
+	    "PLB",
+	    "REP #$20",
+	    "MX %00",
+	    "@sr_lp",
+	    "LDY _fcc_fpr5",
+	    "LDX |$0002,Y",
+	    "BNE @sr_one",
+	    "LDY #0",
+	    "BRL @sr_out",
+	    "@sr_bail",
+	    "LDY #1",
+	    "BRL @sr_out",
+	    /* is it an ordinary one?  Nothing is changed until that is known. */
+	    "@sr_one",
+	    "LDA |$0025,X",            /* playerNumber | aimAtEnemy << 8 */
+	    "DEC",
+	    "CMP #2",
+	    "BCS @sr_bail",
+	    "LDA _fcc_fpr4",
+	    "CMP #255",
+	    "BCS @sr_bail",
+	    "LDA |$001C,X",            /* shotGr + shotAni */
+	    "CLC",
+	    "ADC |$001E,X",
+	    "BEQ @sr_bail",
+	    "CMP #501",
+	    "BCS @sr_s12",
+	    "ASL",
+	    "CMP _fcc_fpr7",
+	    "BCS @sr_bail",
+	    "ASL",
+	    "TAY",
+	    "LDA [_fcc_fpr0],Y",
+	    "BNE @sr_tile",
+	    "BEQ @sr_bail",
+	    "@sr_s12",
+	    "CMP #1001",
+	    "BCS @sr_bail",
+	    "SBC #499",                /* carry clear: less 500 */
+	    "ASL",
+	    "CMP _fcc_fpr7",
+	    "BCS @sr_bail",
+	    "ASL",
+	    "TAY",
+	    "LDA [_fcc_fpr1],Y",
+	    "BEQ @sr_bail",
+	    "@sr_tile",
+	    "STA _fcc_fpr7+2",
+	    /* shotAvail[z]-- */
+	    "LDY _fcc_fpr5",
+	    "LDA |$0000,Y",
+	    "TAY",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA [_fcc_fpr3],Y",
+	    "DEC",
+	    "STA [_fcc_fpr3],Y",
+	    "REP #$20",
+	    "MX %00",
+	    /* shotXM += shotXC; shotX += shotXM; past 100 it follows its player */
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC |$0008,X",
+	    "STA |$0004,X",
+	    "BMI @sr_x",
+	    "CMP #101",
+	    "BCS @sr_xf",
+	    "@sr_x",
+	    "CLC",
+	    "ADC |$0000,X",
+	    "STA |$0000,X",
+	    "@sr_y",
+	    "LDA |$0006,X",
+	    "CLC",
+	    "ADC |$000A,X",
+	    "STA |$0006,X",
+	    "BMI @sr_y1",
+	    "CMP #101",
+	    "BCS @sr_yf",
+	    "@sr_y1",
+	    "CLC",
+	    "ADC |$0002,X",
+	    "STA |$0002,X",
+	    "LDY #1",
+	    "BNE @sr_circ",
+	    /* 101: X += dx, Y += dy; more: X += shotXM - 120 + dx */
+	    "@sr_xf",
+	    "BNE @sr_x120",
+	    "LDA |$0025,X",
+	    "DEC",
+	    "ASL",
+	    "ASL",
+	    "ADC _fcc_fpr5+2",
+	    "TAY",
+	    "LDA |$0000,X",
+	    "CLC",
+	    "ADC |$0004,Y",
+	    "STA |$0000,X",
+	    "LDA |$0002,X",
+	    "CLC",
+	    "ADC |$0006,Y",
+	    "STA |$0002,X",
+	    "LDY #1",
+	    "BNE @sr_y",
+	    "@sr_x120",
+	    "LDA |$0025,X",
+	    "DEC",
+	    "ASL",
+	    "ASL",
+	    "ADC _fcc_fpr5+2",
+	    "TAY",
+	    "LDA |$0004,X",
+	    "SEC",
+	    "SBC #120",
+	    "CLC",
+	    "ADC |$0004,Y",
+	    "CLC",
+	    "ADC |$0000,X",
+	    "STA |$0000,X",
+	    "LDY #1",
+	    "BNE @sr_y",
+	    "@sr_yf",
+	    "LDA |$0025,X",
+	    "DEC",
+	    "ASL",
+	    "ASL",
+	    "ADC _fcc_fpr5+2",
+	    "TAY",
+	    "LDA |$0006,X",
+	    "SEC",
+	    "SBC #120",
+	    "CLC",
+	    "ADC |$0006,Y",
+	    "CLC",
+	    "ADC |$0002,X",
+	    "STA |$0002,X",
+	    /* the circle: Dev += Dir, the place += Dev; |Dev| == CirSize turns Dir */
+	    "@sr_circ",
+	    "LDA |$000C,X",
+	    "AND #$00FF",
+	    "BEQ @sr_place",
+	    "LDA |$000E,X",
+	    "CLC",
+	    "ADC |$0010,X",
+	    "STA |$000E,X",
+	    "TAY",
+	    "CLC",
+	    "ADC |$0000,X",
+	    "STA |$0000,X",
+	    "TYA",
+	    "BPL @sr_cx",
+	    "EOR #$FFFF",
+	    "INC",
+	    "@sr_cx",
+	    "CMP |$0016,X",
+	    "BNE @sr_cy0",
+	    "LDA #0",
+	    "SEC",
+	    "SBC |$0010,X",
+	    "STA |$0010,X",
+	    "@sr_cy0",
+	    "LDA |$0012,X",
+	    "CLC",
+	    "ADC |$0014,X",
+	    "STA |$0012,X",
+	    "TAY",
+	    "CLC",
+	    "ADC |$0002,X",
+	    "STA |$0002,X",
+	    "TYA",
+	    "BPL @sr_cy",
+	    "EOR #$FFFF",
+	    "INC",
+	    "@sr_cy",
+	    "CMP |$0018,X",
+	    "BNE @sr_place",
+	    "LDA #0",
+	    "SEC",
+	    "SBC |$0014,X",
+	    "STA |$0014,X",
+	    /* x < -34 || x > 290 || y < -15 || y > 190: gone */
+	    "@sr_place",
+	    "LDA |$0000,X",
+	    "STA _fcc_fpr6",
+	    "CLC",
+	    "ADC #34",
+	    "CMP #325",
+	    "BCS @sr_gone",
+	    "LDA |$0002,X",
+	    "STA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #15",
+	    "CMP #206",
+	    "BCC @sr_on",
+	    "@sr_gone",
+	    "LDY _fcc_fpr5",
+	    "LDA |$0000,Y",
+	    "TAY",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA #0",
+	    "STA [_fcc_fpr3],Y",
+	    "REP #$20",
+	    "MX %00",
+	    "BRL @sr_next",
+	    /* a trail: noted at its place (98: less the move) */
+	    "@sr_on",
+	    "LDA |$001A,X",
+	    "AND #$00FF",
+	    "CMP #255",
+	    "BEQ @sr_ani",
+	    "LDY _fcc_fpr5+2",
+	    "LDA |$0002,Y",
+	    "TAY",
+	    "LDA |$001A,X",
+	    "AND #$00FF",
+	    "STA |$0004,Y",
+	    "CMP #98",
+	    "BEQ @sr_t98",
+	    "LDA _fcc_fpr6",
+	    "STA |$0000,Y",
+	    "LDA _fcc_fpr6+2",
+	    "STA |$0002,Y",
+	    "LDA #1",
+	    "BNE @sr_tq",
+	    "@sr_t98",
+	    "LDA _fcc_fpr6",
+	    "SEC",
+	    "SBC |$0004,X",
+	    "STA |$0000,Y",
+	    "LDA _fcc_fpr6+2",
+	    "SEC",
+	    "SBC |$0006,X",
+	    "STA |$0002,Y",
+	    "@sr_tq",
+	    "TYA",
+	    "CLC",
+	    "ADC #6",
+	    "LDY _fcc_fpr5+2",
+	    "STA |$0002,Y",
+	    /* if (++shotAni == shotAniMax) shotAni = 0 */
+	    "@sr_ani",
+	    "LDA |$001E,X",
+	    "INC",
+	    "CMP |$0020,X",
+	    "BNE @sr_an",
+	    "LDA #0",
+	    "@sr_an",
+	    "STA |$001E,X",
+	    /* the shadow, y + 10, if that is from 0 to 189 (shadowYDist is
+	     * unsigned, so the C's compare is too) and shotXM < 100; then the
+	     * shot, at x + 1.  Both have the entry below as their first. */
+	    "LDA |$0004,X",
+	    "BMI @sr_sh",
+	    "CMP #100",
+	    "BCS @sr_nosh",
+	    "@sr_sh",
+	    "LDY _fcc_fpr5+2",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #10",
+	    "CMP |$0000,Y",
+	    "BCS @sr_nosh",
+	    "INC _fcc_fpr4",
+	    "INC _fcc_fpr4",
+	    "LDA _fcc_fpr2",
+	    "SEC",
+	    "SBC #16",
+	    "STA _fcc_fpr2",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #137",
+	    "STA [_fcc_fpr2]",
+	    "LDY #8",
+	    "STA [_fcc_fpr2],Y",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #80",
+	    "LDY #2",
+	    "STA [_fcc_fpr2],Y",
+	    "CLC",
+	    "ADC #10",
+	    "LDY #10",
+	    "STA [_fcc_fpr2],Y",
+	    "LDA _fcc_fpr7+2",
+	    "ORA _fcc_fpr4+2",
+	    "LDY #4",
+	    "STA [_fcc_fpr2],Y",
+	    "LDY #12",
+	    "STA [_fcc_fpr2],Y",
+	    "LDA #0",
+	    "BIT _fcc_fpr7+2",
+	    "BPL *+5",
+	    "LDA #$0010",
+	    "LDY #6",
+	    "STA [_fcc_fpr2],Y",
+	    "ORA #$0100",
+	    "LDY #14",
+	    "STA [_fcc_fpr2],Y",
+	    "BNE @sr_hit",
+	    "@sr_nosh",
+	    "INC _fcc_fpr4",
+	    "LDA _fcc_fpr2",
+	    "SEC",
+	    "SBC #8",
+	    "STA _fcc_fpr2",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #137",
+	    "STA [_fcc_fpr2]",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #80",
+	    "LDY #2",
+	    "STA [_fcc_fpr2],Y",
+	    "LDA _fcc_fpr7+2",
+	    "ORA _fcc_fpr4+2",
+	    "LDY #4",
+	    "STA [_fcc_fpr2],Y",
+	    "LDA #0",
+	    "BIT _fcc_fpr7+2",
+	    "BPL *+5",
+	    "LDA #$0010",
+	    "LDY #6",
+	    "STA [_fcc_fpr2],Y",
+	    /* the enemies, four at a time */
+	    "@sr_hit",
+	    "LDY _fcc_fpr5+2",
+	    "@sr_b",
+	    "LDA |$0010,Y",
+	    "SEC",
+	    "SBC _fcc_fpr6",
+	    "CMP |$0012,Y",
+	    "BCC @sr_by",
+	    "LDA |$001A,Y",
+	    "SEC",
+	    "SBC _fcc_fpr6",
+	    "CMP |$001C,Y",
+	    "BCC @sr_b1",
+	    "LDA |$0024,Y",
+	    "SEC",
+	    "SBC _fcc_fpr6",
+	    "CMP |$0026,Y",
+	    "BCC @sr_b2",
+	    "LDA |$002E,Y",
+	    "SEC",
+	    "SBC _fcc_fpr6",
+	    "CMP |$0030,Y",
+	    "BCC @sr_b3",
+	    "TYA",
+	    "CLC",
+	    "ADC #40",
+	    "TAY",
+	    "BNE @sr_b",
+	    "@sr_b1",
+	    "TYA",
+	    "ADC #10",                 /* carry clear */
+	    "TAY",
+	    "BNE @sr_by",
+	    "@sr_b2",
+	    "TYA",
+	    "ADC #20",
+	    "TAY",
+	    "BNE @sr_by",
+	    "@sr_b3",
+	    "TYA",
+	    "ADC #30",
+	    "TAY",
+	    "@sr_by",
+	    "LDA |$0014,Y",
+	    "SEC",
+	    "SBC _fcc_fpr6+2",
+	    "CMP |$0016,Y",
+	    "BCC @sr_got",
+	    "TYA",
+	    "ADC #9",                  /* carry set */
+	    "TAY",
+	    "BNE @sr_b",
+	    "@sr_got",
+	    "LDA |$0018,Y",
+	    "CMP #100",
+	    "BCS @sr_next",
+	    "STA _fcc_fpr6",
+	    "LDY #2",
+	    "BNE @sr_out",
+	    "@sr_next",
+	    "LDA _fcc_fpr5",
+	    "CLC",
+	    "ADC #4",
+	    "STA _fcc_fpr5",
+	    "BRL @sr_lp",
+	    /* Y: how; the shot is the list's at _fcc_fpr5 */
+	    "@sr_out",
+	    "LDX _fcc_fpr5",
+	    "LDA |$0000,X",
+	    "PLB",
+	    "STA __asm_w0",
+	    "STY __asm_w1",
+	    "LDA _fcc_fpr6",
+	    "STA __asm_w2",
+	    "TXA",
+	    "STA fgx_sr_pos",
+	    "LDA _fcc_fpr2",
+	    "STA fgxc_p",
+	    "LDA _fcc_fpr4",
+	    "STA fgxc_n"
+	);
+	z = __asm_w0;
+	*how = __asm_w1;
+	fgx_sr_b = __asm_w2;
+	fgx_sr_pos += 4;            /* the caller finishes this one */
+
+	{
+		const int *const end = (const int *)(base + (head[1] - (int)(unsigned)(unsigned long)base));
+
+		for (t = (const int *)(base + FGX_SR_TRAIL); t != end; t += 3)
+			JE_setupExplosion(t[0], t[1], 0, t[2], false, false);
+	}
+
+	if (*how == 0)
+		return MAX_PWEAPON - 1;
+	if (*how == 2)
+	{
+		const PlayerShotDataType *const shot = &playerShotData[z];
+
+		fgx_ps_x = shot->shotX;
+		fgx_ps_y = shot->shotY;
+		fgx_ps_damage = shot->shotDmg;
+		fgx_ps_filter = shot->shotBlastFilter;
+		fgx_ps_chain = shot->chainReaction;
+		fgx_ps_pnum = shot->playerNumber;
+		fgx_ps_special = false;
+	}
+	return z;
+}
+#endif
 #endif
 
 JE_integer player_shot_create(JE_word portNum, uint bay_i, JE_word PX, JE_word PY, JE_word mouseX, JE_word mouseY, JE_word wpNum, JE_byte playerNum)  // FKA Varz.initPlayerShot

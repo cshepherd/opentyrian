@@ -87,7 +87,11 @@ void fgx_far_init(void)
 	fgx_mapBuf_p   = fgx_far_alloc(sizeof(*fgx_mapBuf_p));
 	shipInfo       = fgx_far_alloc(HELPTEXT_SHIPINFO_COUNT * sizeof *shipInfo);
 	weaponPort_p   = fgx_far_alloc(sizeof(weaponPort));
-	playerShotData_p = fgx_far_alloc(sizeof(playerShotData));
+	playerShotData_p = fgx_far_alloc(sizeof(playerShotData)
+#ifdef TYR_CARD
+	    + FGX_SHOT_ROOM     /* fgx_shot_run's, shots.c */
+#endif
+	    );
 	menuInt        = fgx_far_alloc((MENU_MAX + 1) * sizeof *menuInt);
 	miscText       = fgx_far_alloc(HELPTEXT_MISCTEXT_COUNT * sizeof *miscText);
 	mt_global_p    = fgx_far_alloc(sizeof(mt_global));

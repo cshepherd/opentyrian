@@ -626,7 +626,7 @@ static JE_integer fgx_next_live_enemy(JE_integer i)
  * So X walks enemyAvail as a 16-bit address in that bank, 8 bits wide past
  * the empty slots; for a live one Y = &enemy[b], b * 138 made of shifts.
  * The field offsets are fcc's layout of struct JE_SingleEnemyType, checked
- * on the first call. */
+ * as JE_main starts. */
 static void fgx_check_enemy_layout(void)
 {
 	const char *e = (const char *)&enemy[0];
@@ -636,6 +636,7 @@ static void fgx_check_enemy_layout(void)
 	    (const char *)&enemy[0].ey - e != 4 ||
 	    (const char *)&enemy[0].enemycycle - e != 21 ||
 	    (const char *)&enemy[0].mapoffset - e != 118 ||
+	    (const char *)&enemy[0].linknum - e != 65 ||
 	    ((unsigned long)(const char *)enemy >> 16) != ((unsigned long)(const char *)enemyAvail >> 16))
 	{
 		fprintf(stderr, "tyrian: struct JE_SingleEnemyType is not laid out as fgx_next_hit_enemy expects\n");
@@ -654,7 +655,7 @@ unsigned int fgx_live_y[100];
 bool fgx_live_dirty = true;
 static int fgx_live_pos;
 
-static void fgx_live_rebuild(void)
+void fgx_live_rebuild(void)
 {
 	/* In assembly: the loop over all 100 slots was 1.3% of a demo. */
 	__asm(
@@ -692,13 +693,6 @@ static void fgx_live_rebuild(void)
 
 static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
 {
-	static bool checked = false;
-
-	if (!checked)
-	{
-		fgx_check_enemy_layout();
-		checked = true;
-	}
 	if (i >= 100)
 		return 100;
 	if (fgx_live_dirty)
@@ -779,6 +773,73 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
 	);
 	fgx_live_pos = __asm_w1 >> 1;
 	return __asm_w0;
+}
+
+/* The first enemy slot from e on, live or not, whose linknum is link; 100 or
+ * more if there is none.  A shot that hits looks at every slot this way, and
+ * in C that was 3% of a tick with many shots.  X: the enemy, in the data bank
+ * (as above); four at a time, so up to three past the last are read. */
+static unsigned int fgx_next_linked(unsigned int e, JE_byte link)
+{
+	if (e >= 100)
+		return 100;
+	__asm_p0 = (char *)&enemy[e];
+	__asm_w0 = e;
+	__asm_w1 = link;
+	__asm(
+	    "LDX __asm_p0",
+	    "LDY __asm_w0",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA __asm_w1",
+	    "@nl_lp",
+	    "CMP |$0041,X",            /* linknum, 65; 138 bytes an enemy */
+	    "BEQ @nl_out",
+	    "CMP |$00CB,X",
+	    "BEQ @nl_1",
+	    "CMP |$0155,X",
+	    "BEQ @nl_2",
+	    "CMP |$01DF,X",
+	    "BEQ @nl_3",
+	    "REP #$20",
+	    "MX %00",
+	    "TXA",
+	    "CLC",
+	    "ADC #552",
+	    "TAX",
+	    "INY",
+	    "INY",
+	    "INY",
+	    "INY",
+	    "CPY #100",
+	    "SEP #$20",
+	    "MX %10",
+	    "LDA __asm_w1",
+	    "BCC @nl_lp",
+	    "BCS @nl_out",
+	    "@nl_3",
+	    "INY",
+	    "@nl_2",
+	    "INY",
+	    "@nl_1",
+	    "INY",
+	    "@nl_out",
+	    "REP #$20",
+	    "MX %00",
+	    "STY __asm_w0"
+	);
+	return (unsigned int)__asm_w0;
+}
+
+/* What fgx_shot_run found; a shot that goes on looks further from there. */
+static JE_integer fgx_first_hit(void)
+{
+	fgx_live_pos = 0;
+#ifdef TYR_CARD
+	return fgx_sr_b;
+#else
+	return 100;
+#endif
 }
 
 /* Draw Explosions' update, in assembly (Phase 0 B.4), in one call: for each
@@ -1106,6 +1167,10 @@ void JE_main(void)
 	char buffer[256];
 
 	int lastEnemyOnScreen;
+
+#ifdef __FGX__
+	fgx_check_enemy_layout();
+#endif
 
 	/* NOTE: BEGIN MAIN PROGRAM HERE AFTER LOADING A GAME OR STARTING A NEW ONE */
 
@@ -1857,15 +1922,31 @@ level_loop:
 	TRACE(trace_ev("STAGE pshots"));
 #ifdef __FGX__
 	fgx_live_dirty = true;  /* enemies have come and gone since the last pass */
+#ifdef TYR_CARD
+	const bool fgx_run = fgx_shot_run_begin();
+#endif
 #endif
 	for (int z = 0; z < MAX_PWEAPON; z++)
 	{
 #ifdef __FGX__
-		FGX_SCAN(sp, z, shotAvail, MAX_PWEAPON, "BNE @sp_o");
+		int fgx_how = 0;
+#ifdef TYR_CARD
+		/* The ordinary shots, up to one that hits or is not ordinary. */
+		if (fgx_run && z < MAX_PWEAPON - 1)
+			z = fgx_shot_run(z, &fgx_how);
+		if (fgx_how == 0)
+#endif
+		{
+			FGX_SCAN(sp, z, shotAvail, MAX_PWEAPON, "BNE @sp_o");
+		}
 		if (z >= MAX_PWEAPON)
 			break;
 #endif
+#ifdef __FGX__
+		if (fgx_how == 2 || shotAvail[z] != 0)  /* 2: this tick may have been its last */
+#else
 		if (shotAvail[z] != 0)
+#endif
 		{
 			bool is_special = false;
 			int tempShotX = 0, tempShotY = 0;
@@ -1877,7 +1958,7 @@ level_loop:
 #ifdef __FGX__
 			/* An ordinary shot moves in assembly; its outputs come back in
 			 * globals, not through ten pointers (Phase 0 B.4). */
-			const int fgx_r = fgx_player_shot_step(z);
+			const int fgx_r = fgx_how == 2 ? 1 : fgx_player_shot_step(z);
 			if (fgx_r == 0)
 				goto draw_player_shot_loop_end;
 			if (fgx_r == 1)
@@ -1908,7 +1989,7 @@ level_loop:
 			 * enemies it misses, for which the body below does nothing
 			 * (Phase 0 B.4: this loop was the hottest code). */
 			const bool fgx_plain = z != MAX_PWEAPON - 1 && !is_special;
-			for (b = fgx_plain ? fgx_next_hit_enemy(0, tempShotX, tempShotY) : fgx_next_live_enemy(0);
+			for (b = fgx_how == 2 ? fgx_first_hit() : fgx_plain ? fgx_next_hit_enemy(0, tempShotX, tempShotY) : fgx_next_live_enemy(0);
 			     b < 100;
 			     b = fgx_plain ? fgx_next_hit_enemy(b + 1, tempShotX, tempShotY) : fgx_next_live_enemy(b + 1))
 #else
@@ -1949,6 +2030,9 @@ level_loop:
 						if (chain > 0)
 						{
 							shotMultiPos[SHOT_MISC] = 0;
+#if defined(__FGX__) && defined(TYR_CARD)
+							fgx_sr_list = true;
+#endif
 							b = player_shot_create(0, SHOT_MISC, tempShotX, tempShotY, player[0].mouseX, player[0].mouseY, chain, playerNum);
 							shotAvail[z] = 0;
 							goto draw_player_shot_loop_end;
@@ -1989,6 +2073,11 @@ level_loop:
 
 							for (unsigned int e = 0; e < COUNTOF(enemy); e++)
 							{
+#ifdef __FGX__
+								e = fgx_next_linked(e, temp);
+								if (e >= COUNTOF(enemy))
+									break;
+#endif
 								if (enemy[e].linknum == temp &&
 								    enemyAvail[e] != 1 &&
 								    enemy[e].enemyground != 0)
@@ -2020,7 +2109,9 @@ level_loop:
 							if ((armorleft - damage <= enemy[b].edlevel) &&
 							    ((!enemy[b].edamaged) ^ (enemy[b].edani < 0)))
 							{
-
+#if defined(__FGX__) && defined(TYR_CARD)
+								fgx_sr_boxes = true;
+#endif
 								for (temp3 = 0; temp3 < 100; temp3++)
 								{
 									if (enemyAvail[temp3] != 1)
@@ -2087,6 +2178,9 @@ level_loop:
 						else
 						{
 
+#if defined(__FGX__) && defined(TYR_CARD)
+							fgx_sr_boxes = true;
+#endif
 							if ((temp == 254) && (superEnemy254Jump > 0))
 								JE_eventJump(superEnemy254Jump);
 

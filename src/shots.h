@@ -36,6 +36,13 @@ extern PlayerShotDataType playerShotData[MAX_PWEAPON + 1];
 extern JE_byte shotAvail[MAX_PWEAPON];
 #ifdef __FGX__
 int fgx_player_shot_step(int shot_id);  /* shots.c: 2 = not handled, 0 = gone, 1 = moved */
+#ifdef TYR_CARD
+#define FGX_SHOT_ROOM 2048             /* bytes past playerShotData for fgx_shot_run */
+extern bool fgx_sr_list, fgx_sr_boxes;
+extern int fgx_sr_b;
+bool fgx_shot_run_begin(void);
+int fgx_shot_run(int z, int *how);
+#endif
 extern int fgx_ps_x, fgx_ps_y;
 extern JE_integer fgx_ps_damage;
 extern JE_byte fgx_ps_filter, fgx_ps_chain, fgx_ps_pnum;

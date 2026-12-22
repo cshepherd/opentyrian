@@ -26,3 +26,8 @@ sit after the functions and move with them.
 overlay's a2fpga.cpp) writes a hash of each tick's sprites with `A2SPR=file`:
 places, modes and pixels, not tile numbers. `spr.sh REF TAG DEMO...` compares
 two builds with it, tick by tick.
+
+`GSTICK=address GSTICKS=a-b,c-d` makes `GSCACHE` count only in those ticks:
+`address` is the entry of something called once a tick (`trace_frame`, bank $70
+on, from the listing), and the ticks are counted from the profiler's start.
+Demo 2's slow stretches are 3797-3878 and 4770-4850.

@@ -13,6 +13,8 @@ void fgx_card_sheet_loaded(const Uint8 *data);
 void fgx_card_sheet_freed(const Uint8 *data);
 void fgx_card_shapes_loaded(unsigned table);
 void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, unsigned index, unsigned mode, bool twobytwo);
+/* sheet s's tiles, two to a sprite (12x14, 2x2), and how many; NULL: none */
+Uint16 *fgx_card_sheet(Sprite2_array s, unsigned *slots);
 void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned index, unsigned mode);
 /* player i's cash in decimal, made again only when it changes */
 const char *fgx_card_cash(unsigned i, unsigned long cash);
