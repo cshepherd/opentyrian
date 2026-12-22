@@ -52,17 +52,20 @@ static int vline(void)
 /* Lines since the start of the IIgs frame that ticks() counts. */
 static long lclock(void)
 {
-	long t, t2;
-	int v, p;
+	long t;
+	int p, p2;
 
+	/* ticks() moves at tick_line: if the line has not passed it between the
+	 * two readings, t is the frame of both. */
 	do {
+		p = vline() - tick_line;
+		if (p < 0)
+			p += 262;
 		t = ticks();
-		v = vline();
-		t2 = ticks();
-	} while (t != t2);
-	p = v - tick_line;
-	if (p < 0)
-		p += 262;
+		p2 = vline() - tick_line;
+		if (p2 < 0)
+			p2 += 262;
+	} while (p2 < p);
 	return t * 262 + p;
 }
 
@@ -199,6 +202,7 @@ void trace_init(void)
 }
 
 long fgx_lclock(void) { return lclock(); }
+int fgx_line(void) { return vline(); }
 
 #ifdef TYR_CARD
 /* Phase 0 C: what each in-game tick sent the card, to /root/tyr_card.txt:

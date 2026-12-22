@@ -17,6 +17,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "mainint.h"
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
 
 #include "backgrnd.h"
 #include "config.h"
@@ -2852,8 +2855,12 @@ void JE_inGameDisplays(void)
 
 	for (uint i = 0; i < ((twoPlayerMode && !galagaMode) ? 2 : 1); ++i)
 	{
+#if defined(__FGX__) && defined(TYR_CARD)
+		JE_textShade(VGAScreen, 30 + 200 * i, 175, fgx_card_cash(i, player[i].cash), 2, 4, FULL_SHADE);
+#else
 		snprintf(tempstr, sizeof(tempstr), "%lu", player[i].cash);
 		JE_textShade(VGAScreen, 30 + 200 * i, 175, tempstr, 2, 4, FULL_SHADE);
+#endif
 	}
 
 	/*Special Weapon?*/
@@ -4413,7 +4420,7 @@ void JE_mainGamePlayerFunctions(void)
 	}
 
 	/*Reset Street-Fighter commands*/
-	memset(SFExecuted, 0, sizeof(SFExecuted));
+	SFExecuted[0] = SFExecuted[1] = 0;
 
 	portConfigChange = false;
 
@@ -4440,7 +4447,14 @@ void JE_mainGamePlayerFunctions(void)
 	else
 		tempX = player[0].x;
 
+#ifdef __FGX__
+	/* The same in integers: 72/224 is 9/28.  Checked against the float for
+	 * every x from -32768 to 65535. */
+	int scroll = (296 - (int)tempX) * 9;
+	tempW = (scroll >= 0 ? scroll / 28 : -((27 - scroll) / 28)) - 1;
+#else
 	tempW = floorf((float)(260 - (tempX - 36)) / (260 - 36) * (24 * 3) - 1);
+#endif
 	mapX3Ofs   = tempW;
 	mapX3Pos   = mapX3Ofs % 24;
 	mapX3bpPos = 1 - (mapX3Ofs / 24);

@@ -40,7 +40,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+int screen_ctl(int op);            /* libfgx */
 long fgx_lclock(void);
+/* Lines since line `from' of the screen, for work shorter than a frame: the
+ * counter alone, where fgx_lclock asks the kernel for the frame. */
+int fgx_line(void);
+static unsigned lines_since(int from)
+{
+	int d = fgx_line() - from;
+
+	return d < 0 ? d + 262 : d;
+}
 extern unsigned long fgx_card_lines;   /* fgx_trace.c */
 
 /* sprite.c's own, under the names it gives them for this build */
@@ -226,6 +236,7 @@ static struct state
 	struct { int x, y, w, h; } rect[NRECT];
 	unsigned dropped, order, column, full, forgot;   /* the error log */
 	Uint8 *sent;                     /* 320x200: the HUD on the card */
+	struct { unsigned long n; char s[12]; } cash[2];
 } *st;
 #define pend st->pending
 #define shape_tile st->shapes
@@ -289,7 +300,7 @@ unsigned fgx_card_pftiles;         /* tiles uploaded ahead of need this tick */
 
 static void upload(unsigned tile, unsigned n)
 {
-	long t0 = fgx_lclock();
+	int t0 = fgx_line();
 
 	io_reg(CR_TARGET, tile & 0x800 ? CT_TILES2 : CT_TILES);
 	io_stream((long)(tile & 0x7FF) << 8, card_buf, n << 8);
@@ -301,7 +312,7 @@ static void upload(unsigned tile, unsigned n)
 	fgx_card_tilebytes += (unsigned long)n << 8;
 	fgx_card_regbytes += 3;
 	fgx_card_uploads += n;
-	fgx_card_lines += fgx_lclock() - t0;
+	fgx_card_lines += lines_since(t0);
 }
 
 /* A sheet's data is read after its hook: pend[] holds it till then. */
@@ -791,6 +802,15 @@ static void shape_dirty(SDL_Surface *surface, int x, int y, unsigned table, unsi
 {
 	if (index < sprite_table[table].count)
 		fgx_card_dirty(surface, x, y, sprite(table, index)->width, sprite(table, index)->height);
+}
+
+const char *fgx_card_cash(unsigned i, unsigned long cash)
+{
+	if (st->cash[i].s[0] == '\0' || st->cash[i].n != cash) {
+		st->cash[i].n = cash;
+		snprintf(st->cash[i].s, sizeof(st->cash[i].s), "%lu", cash);
+	}
+	return st->cash[i].s;
 }
 
 /* Strings are drawn tick after tick, the same and in the same place.  True:
@@ -1389,6 +1409,9 @@ void fgx_card_init(void)
 		fprintf(stderr, "tyrian: no memory for the card\n");
 		return;
 	}
+	/* The console leaves the card alone, and its idle blanking (10 minutes
+	 * without a key) does not put the IIgs's own screen over the game. */
+	screen_ctl(1);
 	io_wr(0, 0x88);
 	io_reg(0x010A, 8);
 	/* An empty page and empty maps.  The window: $0150-$0157. */
@@ -1421,6 +1444,7 @@ void fgx_card_close(void)
 	on = false;
 	io_reg(0x010A, 8);
 	io_wr(0, 0x8F);
+	screen_ctl(0);
 	fprintf(stderr, "card: %u dropped %u order %u column %u full %u forgot\n", st->dropped, st->order, st->column, st->full, st->forgot);
 }
 
@@ -1429,11 +1453,11 @@ void fgx_card_close(void)
 void fgx_card_frame(void)
 {
 	unsigned i, n;
-	long t0;
+	int t0;
 
 	if (!on)
 		return;
-	t0 = fgx_lclock();
+	t0 = fgx_line();
 	if (pal_dirty)
 		send_palette();
 	n = ndesc;
@@ -1465,7 +1489,7 @@ void fgx_card_frame(void)
 	fgx_card_ndesc = n;
 	shown = n;
 	ndesc = 0;
-	fgx_card_lines += fgx_lclock() - t0;
+	fgx_card_lines += lines_since(t0);
 	prefetch();
 }
 
