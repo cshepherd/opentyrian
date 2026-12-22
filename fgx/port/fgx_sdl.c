@@ -15,6 +15,7 @@
 
 #include <signal.h>
 #include <sgtty.h>
+#include <stdbool.h>
 #include <sys/ioctl.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -487,7 +488,9 @@ void fgx_tty_restore(void)
 static void stopped(int sig)
 {
 	(void)sig;
+#ifdef TYR_CARD
 	fgx_card_close();
+#endif
 	fgx_tty_restore();
 	_exit(1);
 }
