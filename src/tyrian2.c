@@ -25,6 +25,7 @@
 #include "tyrian2.h"
 #if defined(__FGX__) && defined(TYR_CARD)
 #include "fgx_card.h"
+static bool pause_waits;  // a pause asked for, until the tick is drawn
 #endif
 
 #include "animlib.h"
@@ -2056,6 +2057,9 @@ start_level_first:
 	extraGame = false;
 
 	doNotSaveBackup = false;
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_level_over();
+#endif
 	JE_loadMap();
 
 	if (mainLevel == 0)  // if quit itemscreen
@@ -3610,7 +3614,11 @@ draw_player_shot_loop_end:
 			if (isNetworkGame)
 				pauseRequest = true;
 			else
+#if defined(__FGX__) && defined(TYR_CARD)
+				pause_waits = true;  // until the tick's sprites are all there
+#else
 				JE_pauseGame();
+#endif
 		}
 
 		if (ingamemenu_pressed)
@@ -3714,6 +3722,14 @@ draw_player_shot_loop_end:
 	draw_boss_bar();
 
 	JE_inGameDisplays();
+
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (pause_waits)
+	{
+		pause_waits = false;
+		JE_pauseGame();
+	}
+#endif
 
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 

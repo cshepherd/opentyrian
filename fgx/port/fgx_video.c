@@ -13,6 +13,10 @@
 
 #include <string.h>
 
+void fgx_tty_open(void);           /* fgx_sdl.c */
+void fgx_tty_restore(void);
+bool fgx_pads_there(void);         /* fgx_joystick.c */
+
 const char *const scaling_mode_names[ScalingMode_MAX] = {
 	"Center",
 	"Integer",
@@ -45,6 +49,8 @@ void set_scaler_by_name(const char *name)
 
 void init_video(void)
 {
+	if (!fgx_pads_there())
+		exit(EXIT_FAILURE);
 	VGAScreen = VGAScreenSeg = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
 	VGAScreen2 = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
 	game_screen = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
@@ -54,6 +60,7 @@ void init_video(void)
 		exit(1);
 	}
 	main_window_tex_format = SDL_AllocFormat(0);
+	fgx_tty_open();
 #ifdef TYR_CARD
 	fgx_card_init();
 #endif
@@ -64,6 +71,7 @@ void deinit_video(void)
 #ifdef TYR_CARD
 	fgx_card_close();
 #endif
+	fgx_tty_restore();
 	SDL_FreeSurface(VGAScreenSeg);
 	SDL_FreeSurface(VGAScreen2);
 	SDL_FreeSurface(game_screen);

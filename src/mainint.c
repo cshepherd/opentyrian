@@ -3180,6 +3180,12 @@ void JE_pauseGame(void)
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
 	//tempScreenSeg = VGAScreenSeg; // sega000
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_keep();  /* the level is not in VGAScreenSeg: the word is a sprite too */
+	if (!superPause)
+		JE_dString(game_screen, 120, 90, miscText[22], FONT_SHAPES);
+	fgx_card_frame();
+#else
 	if (!superPause)
 	{
 		JE_dString(VGAScreenSeg, 120, 90, miscText[22], FONT_SHAPES);
@@ -3187,6 +3193,7 @@ void JE_pauseGame(void)
 		VGAScreen = VGAScreenSeg;
 		JE_showVGA();
 	}
+#endif
 
 	set_volume(tyrMusicVolume / 2, fxVolume);
 
@@ -3271,6 +3278,10 @@ void JE_pauseGame(void)
 	set_volume(tyrMusicVolume, fxVolume);
 
 	//skipStarShowVGA = true;
+
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_again();
+#endif
 
 	VGAScreen = temp_surface; /* side-effect of game_screen */
 
@@ -3446,6 +3457,13 @@ redo:
 			}
 			else
 			{
+#ifdef __FGX__
+				/* With a SNES MAX a player who has not chosen otherwise has a pad:
+				 * the first with the keyboard still there, the second alone. */
+				if (joysticks > 0 && inputDevice == playerNum_)
+					inputDevice = playerNum_ == 1 ? 0 : 4;
+#endif
+
 				if (playDemo || recordDemo)
 					inputDevice = 1;  // keyboard is required device for demo recording
 

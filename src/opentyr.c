@@ -798,6 +798,10 @@ int main(int argc, char *argv[])
 #endif
 
 	mt_srand(time(NULL));
+#if defined(TYR_TRACE) || defined(TYR_TIMING)
+	if (getenv("TYR_KEYS") != NULL)  // a script gives the same every time
+		mt_srand(1);
+#endif
 
 	logInfo("%s", "");
 	logInfo("Welcome to... >> %s %s <<", opentyrian_str, opentyrian_version);

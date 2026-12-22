@@ -248,6 +248,16 @@ File userFileOpen(const char *filename, const char *mode)
 #ifdef _WIN32
 	(void)_mkdir(userDirPath);
 #else
+#ifdef __FGX__
+	// A home there has no .config yet.
+	char *const last = strrchr(userDirPath, '/');
+	if (last != NULL && last != userDirPath)
+	{
+		*last = '\0';
+		(void)mkdir(userDirPath, 0700);
+		*last = '/';
+	}
+#endif
 	(void)mkdir(userDirPath, 0700);
 #endif
 

@@ -11,6 +11,7 @@
  * next.  The times stay in memory (a bank of their own, so the data bank and
  * the frame timing are left alone) and go to /root/tyr_frames.txt when the
  * demo ends.  TYR_DEMO=n picks the demo (default 1). */
+#include "video.h"
 #include "trace.h"
 #include "SDL.h"
 #include "player.h"
@@ -28,7 +29,7 @@
 long ticks();
 
 int trace_depth = 0;
-int trace_autodemo = 1;
+int trace_autodemo = 0;          /* TYR_DEMO; 0: the game */
 
 #define NREC 30720U                /* 2 bytes each: one 60 KB block */
 static Uint16 *rec;               /* bit 15: in-game; 0..14: lines since last */
@@ -387,8 +388,130 @@ static void prof_stop(void)
 	fclose(f);
 }
 
+/* As src/trace.c's: each two bytes, low one first. */
+extern char *__asm_p0;
+extern int __asm_w0;
+static unsigned picture_sum(const Uint8 *p)
+{
+	__asm_p0 = (char *)p;
+	__asm("LDX __asm_p0", "STZ _fcc_fpr0", "LDY #32000",
+	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "@ps_l", "LDA _fcc_fpr0", "ASL", "ADC #0", "CLC", "ADC |$0000,X", "STA _fcc_fpr0",
+	    "INX", "INX", "DEY", "BNE @ps_l",
+	    "PLB", "LDA _fcc_fpr0", "STA __asm_w0");
+	return (unsigned)__asm_w0;
+}
+
+/* TYR_KEYS=keys: play the game by a script, on the virtual clock: every 60th
+ * time that events are asked for and there is none, the next key: U D L R,
+ * E(nter), X (escape), or a space or small letter itself.  TYR_PICS=path: each
+ * whole picture shown that is not the one before, by its number and a sum of
+ * its pixels, and TYR_PIC=n: the n'th's pixels, to path.bin.  The desktop trace
+ * build and the FGX build have to give the same. */
+static const char *script;
+int trace_fading;
+static FILE *picf;
+static unsigned polls;
+
+int trace_key(void)
+{
+	static int asked;
+	int c;
+
+	if (!asked)
+	{
+		script = getenv("TYR_KEYS");
+		asked = 1;
+	}
+	if (trace_fading)    /* what is typed then is thrown away */
+		polls = 0;
+	if (script == NULL || ++polls % 60 != 0)
+		return 0;
+	if (*script == '\0')
+	{
+		trace_pics_end();
+		exit(0);
+	}
+	c = *script++;
+	if (picf != NULL)
+		fprintf(picf, "key %c %u %lu\n", c, polls, (unsigned long)SDL_GetTicks());
+	switch (c)
+	{
+	case 'U': return SDL_SCANCODE_UP;
+	case 'D': return SDL_SCANCODE_DOWN;
+	case 'L': return SDL_SCANCODE_LEFT;
+	case 'R': return SDL_SCANCODE_RIGHT;
+	case 'E': return SDL_SCANCODE_RETURN;
+	case 'X': return SDL_SCANCODE_ESCAPE;
+	case ' ': return SDL_SCANCODE_SPACE;
+	}
+	return SDL_SCANCODE_A + (c - 'a');
+}
+
+static unsigned npics, lastsum;
+
+void trace_pics_end(void)
+{
+	if (picf != NULL)
+		fclose(picf);
+	picf = NULL;
+}
+
+static void trace_pic(void)
+{
+	static int asked, which;
+	static const char *name;
+	unsigned sum;
+
+	if (!asked)
+	{
+		name = getenv("TYR_PICS");
+		asked = 1;
+		if (name != NULL)
+			picf = fopen(name, "w");
+		which = getenv("TYR_PIC") != NULL ? atoi(getenv("TYR_PIC")) : -1;
+	}
+	if (picf == NULL)
+		return;
+	sum = picture_sum((const Uint8 *)VGAScreenSeg->pixels);
+	if (npics != 0 && sum == lastsum)
+		return;
+	lastsum = sum;
+	if ((int)npics == which)
+	{
+		char path[64];
+		FILE *f;
+
+		strcpy(path, name);
+		strcat(path, ".bin");
+		f = fopen(path, "wb");
+		if (f != NULL)
+		{
+			int y;
+
+			for (y = 0; y < 200; y++)
+				fwrite((Uint8 *)VGAScreenSeg->pixels + (unsigned)y * 320, 1, 320, f);
+			fclose(f);
+		}
+	}
+	fprintf(picf, "%u %04x %u %lu\n", npics++, sum, polls, (unsigned long)SDL_GetTicks());
+	fflush(picf);
+}
+
+
+bool trace_virtual(void)
+{
+	static int is = -1;
+
+	if (is < 0)
+		is = trace_autodemo != 0 || getenv("TYR_KEYS") != NULL;
+	return is;
+}
+
 void trace_frame(int ingame)
 {
+	if (!ingame)
+		trace_pic();
 	long now = lclock();
 	long d = now - last;
 

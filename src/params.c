@@ -33,6 +33,10 @@
 #include <stdint.h>
 #include <string.h>
 
+#ifdef __FGX__
+extern int fgx_pad_slot;       /* fgx_joystick.c */
+#endif
+
 JE_boolean richMode = false, constantPlay = false, constantDie = false;
 
 /* YKS: Note: LOOT cheat had non letters removed. */
@@ -48,6 +52,9 @@ void JE_paramCheck(int argc, char *argv[])
 		
 		{ 's', 's', "no-sound",          false },
 		{ 'j', 'j', "no-joystick",       false },
+#ifdef __FGX__
+		{ 'S', 'S', "snes-max",          true },
+#endif
 		{ 'x', 'x', "no-xmas",           false },
 		
 		{ 't', 't', "data",              true },
@@ -92,6 +99,9 @@ void JE_paramCheck(int argc, char *argv[])
 			logInfo("  -h, --help                   Show help about options");
 			logInfo("  -s, --no-sound               Disable audio");
 			logInfo("  -j, --no-joystick            Disable joystick/gamepad input");
+#ifdef __FGX__
+			logInfo("  -S, --snes-max=SLOT          Play with the SNES MAX card in slot SLOT");
+#endif
 			logInfo("  -x, --no-xmas                Disable Christmas mode");
 			logInfo("  -t, --data=DIR               Set Tyrian data directory");
 			logInfo("  -n, --net=HOST[:PORT]        Start a networked game");
@@ -113,6 +123,19 @@ void JE_paramCheck(int argc, char *argv[])
 			ignore_joystick = true;
 			break;
 			
+#ifdef __FGX__
+		case 'S':
+			/* Its slot is not looked for: a write there could be anything to
+			 * another card, and in slot 3 it would be to the A2FPGA. */
+			fgx_pad_slot = atoi(option.arg);
+			if (fgx_pad_slot < 1 || fgx_pad_slot > 7 || fgx_pad_slot == 3)
+			{
+				logError("%s: the SNES MAX's slot is 1 to 7, and not 3, the A2FPGA card's", argv[0]);
+				exit(EXIT_FAILURE);
+			}
+			break;
+#endif
+
 		case 'x':
 			xmas = false;
 			break;

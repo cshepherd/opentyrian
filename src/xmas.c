@@ -147,6 +147,10 @@ bool xmas_prompt(void)
 			JE_showVGA();
 			JE_mouseReplace();
 
+#ifdef __FGX__
+			// The snow lies still: a picture of it takes over a second.
+			waitUntilHasInput(INPUT_NO_MOTION);
+#endif
 			waitUntilElapsed();
 
 			setFrameCount(1);

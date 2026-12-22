@@ -7,6 +7,7 @@
 #if defined(TYR_TRACE) || defined(TYR_TIMING)
 #include "SDL.h"
 
+extern int trace_fading;     /* in a fade: trace_key waits */
 extern int trace_depth;      /* >0 while inside a composite blit */
 extern int trace_autodemo;   /* TYR_DEMO=n: play demo n from the title screen, then exit */
 
@@ -19,6 +20,8 @@ void trace_ev(const char *fmt, ...);
 void trace_dump_level(void);
 void trace_demo_ended(void);
 int  trace_demo_number(void);
+int  trace_key(void);        /* TYR_KEYS: the scancode to give now, or 0 */
+void trace_pics_end(void);
 
 #define TRACE_CTL(stmt) do { stmt; } while (0)
 #ifdef TYR_TRACE

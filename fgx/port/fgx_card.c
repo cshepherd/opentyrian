@@ -40,6 +40,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#undef memcpy                      /* short ones only here: libc's, a call less */
+
 int screen_ctl(int op);            /* libfgx */
 long fgx_lclock(void);
 /* Lines since line `from' of the screen, for work shorter than a frame: the
@@ -219,6 +221,7 @@ static int card_present(void)
 
 /* Shared with fgx_card.h's FGX_CARD_S2, the draw that needs no call. */
 bool fgx_card_on;
+bool fgxc_level;                   /* on, and what goes to game_screen is a level's */
 const Uint8 *fgxc_data;            /* the sheet drawn from last */
 Uint16 *fgxc_tiles;                /* its tile numbers, by index * 2 + 2x2 */
 unsigned fgxc_slots;
@@ -269,6 +272,7 @@ static struct state
 	Uint8 layers, layers_sent;
 	Uint8 seen, expect;              /* layers drawn this tick, last tick */
 	bool playing, hud_all, fresh, pal_new, in_gauge;
+	bool page_full;                  /* the page is a whole picture */
 	Uint16 pal[256];                 /* 0RGB */
 	Uint8 value[16];
 	struct text text[NTEXT], *rec;   /* the last strings drawn; the one being */
@@ -550,6 +554,10 @@ static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mo
 }
 
 
+/* Is it a level's, for the card to draw?  Between levels the game's other
+ * surfaces are only memory. */
+#define ON_CARD(surface) (on && (surface) != VGAScreenSeg && ((surface) == game_screen ? fgxc_level : st->playing))
+
 Uint16 *fgx_card_sheet(Sprite2_array s, unsigned *slots)
 {
 	const int e = s.data == NULL ? -1 : sheet_entry(s);
@@ -571,13 +579,14 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 		return;
 	s.data = (Uint8 *)data;
 	s.size = 0;
-	if (surface == VGAScreenSeg)
+	if (!ON_CARD(surface))
 	{
 		if (twobytwo)
 			fgx_sw_blit_sprite2x2(surface, x, y, s, index);
 		else
 			fgx_sw_blit_sprite2(surface, x, y, s, index);
-		fgx_card_dirty(surface, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14);
+		if (surface == VGAScreenSeg)
+			fgx_card_dirty(surface, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14);
 		return;
 	}
 	if (data != last_data)
@@ -848,7 +857,6 @@ static void shape(int x, int y, unsigned table, unsigned index, unsigned op, uns
 }
 
 /* Does this draw go to the card?  Not the HUD's and the menus'. */
-#define ON_CARD(surface) ((surface) != VGAScreenSeg && on)
 
 void fgx_card_shape(SDL_Surface *surface, int x, int y, unsigned table, unsigned index, unsigned mode)
 {
@@ -1131,13 +1139,91 @@ static void hud(void)
 	st->nrect = 0;
 }
 
-/* A picture between levels: the game loop's HUD starts from it. */
+/* VGAScreenSeg, all of it, on the card's page with nothing over it: a picture
+ * that is not a level's.  What has changed since it was last sent is found
+ * eight bytes at a time and sent by the row (hud_rows). */
+static void send_page(void)
+{
+	int y = 0;
+
+	io_reg(CR_TARGET, CT_PAGE);
+	while (y < 200)
+	{
+		__asm_p0 = (char *)VGAScreenSeg->pixels + (unsigned)y * 320;
+		fc_pa = (char *)st->sent + (unsigned)y * 320;
+		__asm_w0 = y;
+		/* X: the pixel, in the data bank's place; Y: the one on the card */
+		__asm("LDA fc_pa", "STA _fcc_fpr0", "LDA fc_pa+2", "STA _fcc_fpr0+2",
+		    "LDA __asm_w0", "STA _fcc_fpr1",
+		    "LDX __asm_p0", "LDY #0",
+		    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+		    "@pg_r", "LDA #40", "STA _fcc_fpr1+2",
+		    "@pg_l",
+		    "LDA |$0000,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
+		    "LDA |$0002,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
+		    "LDA |$0004,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
+		    "LDA |$0006,X", "CMP [_fcc_fpr0],Y", "BNE @pg_x", "INY", "INY",
+		    "TXA", "CLC", "ADC #8", "TAX",
+		    "DEC _fcc_fpr1+2", "BNE @pg_l",
+		    "INC _fcc_fpr1", "LDA _fcc_fpr1", "CMP #200", "BCC @pg_r",
+		    "@pg_x", "PLB",
+		    "LDA _fcc_fpr1", "STA __asm_w0");
+		y = __asm_w0;                    /* the first row that differs, or 200 */
+		if (y < 200)
+			hud_rows(0, y++, 320, 1, true);
+	}
+}
+
 void fgx_card_showvga(void)
 {
 	if (!on)
 		return;
+	if (pal_dirty)
+		send_palette();
+	if (!st->page_full)
+	{
+		io_reg(CR_SCROLLS + 8, 1);       /* the page alone */
+		st->layers_sent = 1;
+		st->page_full = true;
+	}
+	send_page();
 	st->hud_all = true;
 	st->playing = false;
+}
+
+/* The level's picture goes on being there while it fades; any other is sent
+ * first, since what a fade brings up has only been drawn. */
+void fgx_card_fade(void)
+{
+	if (on && !st->playing)
+		fgx_card_showvga();
+}
+
+void fgx_card_palette_now(void)
+{
+	if (!on)
+		return;
+	st->pal_new = true;
+	send_palette();
+}
+
+void fgx_card_level_over(void)
+{
+	if (on)
+		fgxc_level = false;
+}
+
+/* From a whole picture to a level's: the page keeps the HUD, and is clear
+ * where the layers show. */
+static void page_clear(void)
+{
+	char *p = VGAScreenSeg->pixels;
+	int y;
+
+	for (y = 0; y < 184; y++, p += 320)
+		memset(p, 0, 264);
+	send_page();
+	st->page_full = false;
 }
 
 /* The backgrounds. */
@@ -1189,6 +1275,7 @@ void fgx_card_level(void)
 	if (!on)
 		return;
 	st->fresh = true;                    /* all the sheets' patterns, too */
+	fgxc_level = true;
 	io_reg(CR_TARGET, CT_CELLS);
 	cells(1, (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
 	cells(1 + 72, (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
@@ -1589,6 +1676,8 @@ void fgx_card_frame(void)
 	if (!on)
 		return;
 	t0 = fgx_line();
+	if (st->page_full)
+		page_clear();
 	if (pal_dirty)
 		send_palette();
 	n = ndesc;
@@ -1624,6 +1713,35 @@ void fgx_card_frame(void)
 	prefetch();
 }
 
+/* The tick's sprites shown with some more on top, for as long as the game is
+ * stopped, and then the tick goes on without those: keep, draw them,
+ * fgx_card_frame, and again. */
+static struct { unsigned n, show; char *p; Uint8 seen, expect, places12; } kept;
+
+void fgx_card_keep(void)
+{
+	if (!on)
+		return;
+	kept.n = ndesc;
+	kept.p = tblp;
+	kept.show = fgxc_show;
+	kept.seen = st->seen;
+	kept.expect = st->expect;
+	kept.places12 = st->places[12];
+}
+
+void fgx_card_again(void)
+{
+	if (!on)
+		return;
+	ndesc = kept.n;
+	tblp = kept.p;
+	fgxc_show = kept.show;
+	st->seen = kept.seen;
+	st->expect = kept.expect;
+	st->places[12] = kept.places12;
+}
+
 /* Tyrian's blitters, as card sprites (sprite.c's own are renamed away).
  *
  * A sprite2 draw is the one done ~100 times a tick, so its common case is
@@ -1636,7 +1754,7 @@ void fgx_card_frame(void)
  * 2 further from S, hence the repeated offsets. */
 #define FGXC_AT(n, fn) #n "+" #fn "_FRAMESIZE,S"
 #define FGXC_S2(fn, two, ...) __asm( \
-	"LDA fgx_card_on", "AND #$00FF", "BNE *+5", "BRL @" #fn "_slow", \
+	"LDA fgxc_level", "AND #$00FF", "BNE *+5", "BRL @" #fn "_slow", \
 	"LDA " FGXC_AT(6, fn), "CMP game_screen", "BEQ *+5", "BRL @" #fn "_slow", \
 	"LDA " FGXC_AT(8, fn), "EOR game_screen+2", "AND #$00FF", "BEQ *+5", "BRL @" #fn "_slow", \
 	"LDA " FGXC_AT(18, fn), "CMP fgxc_data", "BEQ *+5", "BRL @" #fn "_slow", \

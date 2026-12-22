@@ -235,8 +235,167 @@ static void dump_picture(void)
 	fflush(pf);
 }
 
+/* of each two bytes, low one first */
+static unsigned picture_sum(const Uint8 *p)
+{
+	unsigned h = 0, i;
+
+	for (i = 0; i < 64000; i += 2)
+	{
+		h = (h << 1 | h >> 15) & 0xFFFF;
+		h = (h + (p[i] | p[i + 1] << 8)) & 0xFFFF;
+	}
+	return h;
+}
+
+/* TYR_KEYS=keys: play the game by a script, on the virtual clock: every 60th
+ * time that events are asked for and there is none, the next key: U D L R,
+ * E(nter), X (escape), or a space or small letter itself.  TYR_PICS=path: each
+ * whole picture shown that is not the one before, by its number and a sum of
+ * its pixels, and TYR_PIC=n: the n'th's pixels, to path.bin.  The desktop trace
+ * build and the FGX build have to give the same. */
+static const char *script;
+int trace_fading;
+static FILE *picf;
+static unsigned polls;
+
+int trace_key(void)
+{
+	static int asked;
+	int c;
+
+	if (!asked)
+	{
+		script = getenv("TYR_KEYS");
+		asked = 1;
+	}
+	if (trace_fading)    /* what is typed then is thrown away */
+		polls = 0;
+	if (script == NULL || ++polls % 60 != 0)
+		return 0;
+	if (*script == '\0')
+	{
+		trace_pics_end();
+		exit(0);
+	}
+	c = *script++;
+	if (picf != NULL)
+		fprintf(picf, "key %c %u %lu\n", c, polls, (unsigned long)vclock);
+	switch (c)
+	{
+	case 'U': return SDL_SCANCODE_UP;
+	case 'D': return SDL_SCANCODE_DOWN;
+	case 'L': return SDL_SCANCODE_LEFT;
+	case 'R': return SDL_SCANCODE_RIGHT;
+	case 'E': return SDL_SCANCODE_RETURN;
+	case 'X': return SDL_SCANCODE_ESCAPE;
+	case ' ': return SDL_SCANCODE_SPACE;
+	}
+	return SDL_SCANCODE_A + (c - 'a');
+}
+
+static unsigned npics, lastsum;
+
+void trace_pics_end(void)
+{
+	if (picf != NULL)
+		fclose(picf);
+	picf = NULL;
+}
+
+static void trace_pic(void)
+{
+	static int asked, which;
+	static const char *name;
+	unsigned sum;
+
+	if (!asked)
+	{
+		name = getenv("TYR_PICS");
+		asked = 1;
+		if (name != NULL)
+			picf = fopen(name, "w");
+		which = getenv("TYR_PIC") != NULL ? atoi(getenv("TYR_PIC")) : -1;
+	}
+	if (picf == NULL)
+		return;
+	sum = picture_sum((const Uint8 *)VGAScreenSeg->pixels);
+	if (npics != 0 && sum == lastsum)
+		return;
+	lastsum = sum;
+	if ((int)npics == which)
+	{
+		char path[64];
+		FILE *f;
+
+		strcpy(path, name);
+		strcat(path, ".bin");
+		f = fopen(path, "wb");
+		if (f != NULL)
+		{
+			int y;
+
+			for (y = 0; y < 200; y++)
+				fwrite((Uint8 *)VGAScreenSeg->pixels + (unsigned)y * 320, 1, 320, f);
+			fclose(f);
+		}
+	}
+	if (getenv("TYR_PICALL") != NULL)   /* all of them, each after its colours */
+	{
+		static FILE *all;
+
+		if (all == NULL)
+			all = fopen(getenv("TYR_PICALL"), "wb");
+		for (int i = 0; all != NULL && i < 256; i++)
+		{
+			Uint8 c[3];
+
+			SDL_GetRGB(rgb_palette[i], main_window_tex_format, &c[0], &c[1], &c[2]);
+			fwrite(c, 1, 3, all);
+		}
+		for (int y = 0; all != NULL && y < 200; y++)
+			fwrite((Uint8 *)VGAScreenSeg->pixels + y * VGAScreenSeg->pitch, 1, 320, all);
+	}
+	fprintf(picf, "%u %04x %u %lu\n", npics++, sum, polls, vclock);
+	fflush(picf);
+}
+
+#undef SDL_PollEvent
+int SDL_PollEvent(SDL_Event *e);
+
+int trace_PollEvent(SDL_Event *e)
+{
+	static int up, over;
+
+	if (getenv("TYR_KEYS") == NULL)
+		return SDL_PollEvent(e);
+	memset(e, 0, sizeof(*e));
+	if (up)
+	{
+		e->type = SDL_KEYUP;
+		e->key.keysym.scancode = up;
+		up = 0;
+		over = 1;
+		return 1;
+	}
+	if (over)     /* the round of a key ends without another being asked for */
+	{
+		over = 0;
+		return 0;
+	}
+	up = trace_key();
+	if (up == 0)
+		return 0;
+	e->type = SDL_KEYDOWN;
+	e->key.keysym.scancode = up;
+	e->key.keysym.sym = up >= SDL_SCANCODE_A && up <= SDL_SCANCODE_Z ? 'a' + (up - SDL_SCANCODE_A) : 0;
+	return 1;
+}
+
 void trace_frame(int ingame)
 {
+	if (!ingame)
+		trace_pic();
 	if (ingame)
 	{
 		state_tick_log();

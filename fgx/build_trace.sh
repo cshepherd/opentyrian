@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p obj-trace
-CF="-std=iso9899:1999 -O2 -DNDEBUG -DTARGET_UNIX -DTYRIAN_DIR=\"\\\"/nonexistent\\\"\" -DOPENTYRIAN_VERSION=\"\\\"fgx-trace\\\"\" -DTYR_TRACE -include src/trace_clock.h $(pkg-config sdl2 --cflags)"
+CF="-std=iso9899:1999 -O2 -DNDEBUG -DTARGET_UNIX -DTYRIAN_DIR=\"\\\"/nonexistent\\\"\" -DOPENTYRIAN_VERSION=\"\\\"v2.1.???\\\"\" -DTYR_TRACE -include src/trace_clock.h $(pkg-config sdl2 --cflags)"
 for f in src/*.c; do
   o=obj-trace/$(basename "$f" .c).o
   if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ src/trace.h -nt "$o" ]; then eval cc $CF -c -o "$o" "$f"; fi

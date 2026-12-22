@@ -1241,7 +1241,8 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 	/* The moves, in assembly (Phase 0 B.4): position += (speed +
 	 * move_speed) * pitch for every star, 16-bit as JE_word wraps. */
 #ifdef TYR_CARD
-	if (surface->pitch == 320 && fgx_card_stars(move_speed))
+	/* The shop's, to try a weapon under, are in its own picture. */
+	if (surface != VGAScreenSeg && surface->pitch == 320 && fgx_card_stars(move_speed))
 		return;
 	fgx_card_stars_sync();
 	fgxc_stars_kept = false;
@@ -1249,6 +1250,9 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 	fgx_starfield_move(surface->pitch, move_speed);
 #ifdef TYR_NODRAW
 	(void)p;
+#ifdef TYR_CARD
+	if (surface != VGAScreenSeg)
+#endif
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 #endif

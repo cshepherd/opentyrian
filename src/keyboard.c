@@ -31,7 +31,11 @@
 
 JE_boolean ESCPressed;
 
+#ifdef __FGX__
+bool windowHasFocus = true;  // there is no window to lose it
+#else
 bool windowHasFocus;
+#endif
 
 bool keysactive[SDL_NUM_SCANCODES];
 

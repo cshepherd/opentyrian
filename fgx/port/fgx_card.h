@@ -29,6 +29,14 @@ bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color);
 void fgx_card_dirty(SDL_Surface *surface, int x, int y, int w, int h);
 void fgx_card_gauge(SDL_Surface *surface, int x, int y, int w, int h);
 void fgx_card_showvga(void);
+/* before a fade: what it fades is on the card */
+void fgx_card_fade(void);
+bool trace_virtual(void);          /* fgx_trace.c: TYR_DEMO or TYR_KEYS */
+void fgx_card_palette_now(void);
+/* a level is being loaded: what is drawn until fgx_card_level() is a picture */
+void fgx_card_level_over(void);
+void fgx_card_keep(void);
+void fgx_card_again(void);
 void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref);
 void fgx_card_level(void);
 void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes, int x, int y, bool blend);

@@ -42,4 +42,10 @@ void *fgx_far_alloc(unsigned long size);
 #include <stdlib.h>
 #define abs(n) (((int)(n)) < 0 ? -((int)(n)) : ((int)(n)))
 
+/* A whole screen is 64,000 bytes, and FGX's memcpy before December 2026
+ * copied two of anything over 32 KB. */
+#include <string.h>
+void *fgx_memcpy(void *to, const void *from, unsigned int n);   /* fgx_far.c */
+#define memcpy fgx_memcpy
+
 #endif

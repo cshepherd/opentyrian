@@ -1,13 +1,28 @@
 /* FGX: the SDL 2 calls OpenTyrian makes, for the first (headless) FGX build.
  *
  * Surfaces are real: 8-bit, malloc'd (a 320x200 one is 64000 bytes, which
- * malloc gives a bank of its own).  There is no audio or joystick device, and
- * no events: the game runs its demos.  Time is the trace build's virtual
- * clock (src/trace.c), so frame waits complete at once and the demo plays as
- * it does on the desktop, while fgx_trace.c times each frame on the IIgs's
- * own clock. */
+ * malloc gives a bank of its own).  There is no audio device.  Events are the
+ * console's keys and what the pads push (fgx_joystick.c).
+ *
+ * Time is the IIgs's own, but with TYR_DEMO, a measurement, or TYR_KEYS, a
+ * script (fgx_trace.c), it is the trace
+ * build's virtual clock (src/trace.c): frame waits complete at once and the
+ * demo plays as it does on the desktop, as fast as it can, while fgx_trace.c
+ * times each frame. */
 #include "fgx_card.h"
 #include "SDL.h"
+#include "trace.h"
+
+#include <signal.h>
+#include <sgtty.h>
+#include <sys/ioctl.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+void fgx_card_close(void);
+bool trace_virtual(void);
+long fgx_lclock(void);             /* fgx_trace.c: screen lines, 262 a frame */
 
 /* ---- core ---- */
 
@@ -56,8 +71,23 @@ int SDL_SetHint(const char *name, const char *value) { (void)name; (void)value; 
 static unsigned long vclock;      /* virtual ms */
 static unsigned getticks_calls;
 
+/* ms since the first call, of the lines the IIgs's screen has gone through:
+ * 262 lines are 1/60 s. */
+static Uint32 real_ms(void)
+{
+	static long start;
+	long l = fgx_lclock();
+
+	if (start == 0)
+		start = l;
+	l -= start;
+	return (Uint32)(l / 262 * 50 / 3 + l % 262 * 25 / 393);
+}
+
 Uint32 SDL_GetTicks(void)
 {
+	if (!trace_virtual())
+		return real_ms();
 	if (++getticks_calls % 256 == 0)  /* let pure polling loops make progress */
 		++vclock;
 	return (Uint32)vclock;
@@ -65,6 +95,14 @@ Uint32 SDL_GetTicks(void)
 
 void SDL_Delay(Uint32 ms)
 {
+	if (!trace_virtual())
+	{
+		const Uint32 from = real_ms();
+
+		while (real_ms() - from < ms)
+			;
+		return;
+	}
 	vclock += ms ? ms : 1;
 }
 
@@ -262,14 +300,275 @@ int SDL_GetDisplayBounds(int display, SDL_Rect *rect)
 int SDL_ShowCursor(int toggle) { (void)toggle; return 0; }
 int SDL_SetRelativeMouseMode(SDL_bool enabled) { (void)enabled; return 0; }
 
-/* ---- events: none ---- */
+/* ---- events ---- */
 
-int SDL_PollEvent(SDL_Event *e) { (void)e; return 0; }
-int SDL_PushEvent(SDL_Event *e) { (void)e; return 0; }
-void SDL_StartTextInput(void) { }
-void SDL_StopTextInput(void) { }
-SDL_Scancode SDL_GetScancodeFromName(const char *name) { (void)name; return SDL_SCANCODE_UNKNOWN; }
-const char *SDL_GetScancodeName(SDL_Scancode sc) { (void)sc; return ""; }
+/* The console gives characters, not keys going down and up: each is a key
+ * that goes down, and up again HOLD ms after the last one like it, for what
+ * looks at keysactive.  An arrow is ESC [ A to D, all there at once; an ESC
+ * with nothing after it is the key. */
+#define QUEUE 32                   /* a power of 2 */
+#define HOLD 120
+static struct input
+{
+	struct { int type, key; char ch; } q[QUEUE];
+	unsigned head, n;
+	struct sgttyb saved;
+	bool tty, text, drained, script;
+	int held;                        /* the key that is down */
+	Uint32 until;
+} *in;
+
+static void put(int type, int key, char ch)
+{
+	unsigned i;
+
+	if (in == NULL || in->n == QUEUE)
+		return;
+	i = (in->head + in->n++) & (QUEUE - 1);
+	in->q[i].type = type;
+	in->q[i].key = key;
+	in->q[i].ch = ch;
+}
+
+static int key_char(void)
+{
+	struct timeval none;
+	fd_set fds;
+	char c;
+
+	none.tv_sec = 0;
+	none.tv_usec = 0;
+	FD_ZERO(&fds);
+	FD_SET(0, &fds);
+	if (select(1, &fds, NULL, NULL, &none) <= 0 || read(0, &c, 1) != 1)
+		return -1;
+	return c & 0x7F;
+}
+
+static int scancode(int c)
+{
+	static const char other[] = "-=[]\\\0;'`,./";      /* from 45 */
+	const char *p;
+
+	if (c >= 'A' && c <= 'Z')
+		c += 'a' - 'A';
+	if (c >= 'a' && c <= 'z')
+		return SDL_SCANCODE_A + (c - 'a');
+	if (c >= '1' && c <= '9')
+		return 30 + (c - '1');
+	switch (c)
+	{
+	case '0':  return 39;
+	case 13:
+	case 10:   return SDL_SCANCODE_RETURN;
+	case 8:
+	case 127:  return SDL_SCANCODE_BACKSPACE;
+	case 9:    return SDL_SCANCODE_TAB;
+	case ' ':  return SDL_SCANCODE_SPACE;
+	}
+	for (p = other; p < other + sizeof(other) - 1; p++)
+		if (*p == c && c != 0)
+			return SDL_SCANCODE_MINUS + (int)(p - other);
+	return SDL_SCANCODE_UNKNOWN;
+}
+
+static void release(void)
+{
+	if (in->held != 0)
+		put(SDL_KEYUP, in->held, 0);
+	in->held = 0;
+}
+
+static void read_keys(void)
+{
+	static const int arrow[4] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT };
+	int c, key;
+
+	while (in->tty && in->n < QUEUE - 4 && (c = key_char()) >= 0)
+	{
+		if (c == 27)
+		{
+			key = SDL_SCANCODE_ESCAPE;
+			c = key_char();
+			if (c == '[' || c == 'O')
+			{
+				c = key_char();
+				if (c < 'A' || c > 'D')
+					continue;
+				key = arrow[c - 'A'];
+			}
+			c = 0;
+		}
+		else
+			key = scancode(c);
+		if (key != in->held)
+			release();
+		put(SDL_KEYDOWN, key, (char)c);
+		if (in->text && c >= ' ' && c < 127)
+			put(SDL_TEXTINPUT, 0, (char)c);
+		in->held = key;
+		in->until = SDL_GetTicks() + HOLD;
+	}
+}
+
+int SDL_PushEvent(SDL_Event *e)
+{
+	put((int)e->type, e->key.keysym.scancode, 0);
+	return 1;
+}
+
+int SDL_PollEvent(SDL_Event *e)
+{
+	unsigned i;
+	int type;
+	char c;
+
+	if (in == NULL)
+		return 0;
+	if (in->n == 0)
+	{
+		/* the keys are looked at once a round, not once an event */
+		if (in->drained)
+		{
+			in->drained = false;
+			return 0;
+		}
+		if (in->script)
+		{
+			in->held = trace_key();
+			if (in->held != 0)
+				put(SDL_KEYDOWN, in->held, in->held >= SDL_SCANCODE_A && in->held < SDL_SCANCODE_A + 26 ? 'a' + (in->held - SDL_SCANCODE_A) : 0);
+			release();
+		}
+		else
+		{
+			if (in->held != 0 && (Sint32)(SDL_GetTicks() - in->until) >= 0)
+				release();
+			read_keys();
+		}
+		in->drained = true;
+		if (in->n == 0)
+		{
+			in->drained = false;
+			return 0;
+		}
+	}
+	i = in->head;
+	in->head = (i + 1) & (QUEUE - 1);
+	in->n--;
+	type = in->q[i].type;
+	c = in->q[i].ch;
+	memset(e, 0, sizeof(*e));
+	e->type = type;
+	if (type == SDL_TEXTINPUT)
+		e->text.text[0] = c;
+	else
+	{
+		e->key.type = type;
+		e->key.state = type == SDL_KEYDOWN;
+		e->key.keysym.scancode = in->q[i].key;
+		e->key.keysym.sym = c >= 'A' && c <= 'Z' ? c + 32 : c;
+	}
+	return 1;
+}
+
+void SDL_StartTextInput(void) { if (in != NULL) in->text = true; }
+void SDL_StopTextInput(void) { if (in != NULL) in->text = false; }
+
+/* The screen and the terminal as they were; also from fgx_video.c's end. */
+void fgx_tty_restore(void)
+{
+	if (in != NULL && in->tty)
+		ioctl(0, TIOCSETN, &in->saved);
+	if (in != NULL)
+		in->tty = false;
+}
+
+static void stopped(int sig)
+{
+	(void)sig;
+	fgx_card_close();
+	fgx_tty_restore();
+	_exit(1);
+}
+
+/* From here on keys come as they are typed.  Not for a measurement: its
+ * profiler holds an interrupt vector and must not be stopped half way. */
+void fgx_tty_open(void)
+{
+	struct sgttyb t;
+
+	in = calloc(1, sizeof(*in));
+	if (in != NULL)
+		in->script = getenv("TYR_KEYS") != NULL;
+	if (in == NULL || trace_virtual() || ioctl(0, TIOCGETP, &in->saved) < 0)
+		return;
+	t = in->saved;
+	t.sg_flags &= ~(ECHO | RAW);
+	t.sg_flags |= CBREAK;
+	ioctl(0, TIOCSETN, &t);
+	in->tty = true;
+	signal(SIGTSTP, SIG_IGN);
+	signal(SIGINT, stopped);
+	signal(SIGTERM, stopped);
+	signal(SIGHUP, stopped);
+	signal(SIGQUIT, stopped);
+}
+
+/* ---- the keys' names: SDL's own, for the settings file and the menu ---- */
+
+static const char key_names[] =         /* from 4, A; and from 224, Left Ctrl */
+	"A\nB\nC\nD\nE\nF\nG\nH\nI\nJ\nK\nL\nM\nN\nO\nP\nQ\nR\nS\nT\nU\nV\nW\nX\nY\nZ\n"
+	"1\n2\n3\n4\n5\n6\n7\n8\n9\n0\nReturn\nEscape\nBackspace\nTab\nSpace\n"
+	"-\n=\n[\n]\n\\\n#\n;\n'\n`\n,\n.\n/\nCapsLock\n"
+	"F1\nF2\nF3\nF4\nF5\nF6\nF7\nF8\nF9\nF10\nF11\nF12\n"
+	"PrintScreen\nScrollLock\nPause\nInsert\nHome\nPageUp\nDelete\nEnd\nPageDown\n"
+	"Right\nLeft\nDown\nUp\n";
+static const char mod_names[] =
+	"Left Ctrl\nLeft Shift\nLeft Alt\nLeft GUI\nRight Ctrl\nRight Shift\nRight Alt\nRight GUI\n";
+static char key_name[16];
+
+/* The name at *p, copied to key_name; *p moves past it.  False at the end. */
+static bool next_name(const char **p)
+{
+	const char *s = *p;
+	int n = 0;
+
+	if (*s == '\0')
+		return false;
+	while (*s != '\n')
+		key_name[n++] = *s++;
+	key_name[n] = '\0';
+	*p = s + 1;
+	return true;
+}
+
+SDL_Scancode SDL_GetScancodeFromName(const char *name)
+{
+	const char *p = key_names;
+	int sc;
+
+	for (sc = 4; next_name(&p); ++sc)
+		if (strcmp(key_name, name) == 0)
+			return sc;
+	p = mod_names;
+	for (sc = 224; next_name(&p); ++sc)
+		if (strcmp(key_name, name) == 0)
+			return sc;
+	return SDL_SCANCODE_UNKNOWN;
+}
+
+const char *SDL_GetScancodeName(SDL_Scancode sc)       /* good until the next */
+{
+	const char *p = sc >= 224 ? mod_names : key_names;
+	int k = (int)sc - (sc >= 224 ? 224 : 4);
+
+	if (k >= 0)
+		while (next_name(&p))
+			if (k-- == 0)
+				return key_name;
+	return "";
+}
 
 /* ---- joystick: none ---- */
 

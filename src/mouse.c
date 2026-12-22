@@ -22,7 +22,7 @@
 #include "sprite.h"
 #include "video.h"
 
-#if defined(TARGET_GP2X) || defined(TARGET_DINGUX)
+#if defined(TARGET_GP2X) || defined(TARGET_DINGUX) || defined(__FGX__)
 bool has_mouse = false;
 #else
 bool has_mouse = true;

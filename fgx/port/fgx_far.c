@@ -34,6 +34,36 @@ static unsigned long bank_used[MAX_BANKS];
 static int n_banks;
 unsigned long fgx_far_bytes;
 
+#undef memcpy
+extern char *__asm_p0, *__asm_p1;
+extern int __asm_w0;
+
+/* Screens, eight bytes to a turn; anything shorter is libc's.  X: from, in
+ * the data bank's place; Y: to.  Neither crosses a bank. */
+void *fgx_memcpy(void *to, const void *from, unsigned int n)
+{
+	if (n < 0x8000U)
+		return memcpy(to, (void *)from, n);
+	__asm_p0 = (char *)to;
+	__asm_p1 = (char *)from;
+	__asm_w0 = n >> 3;
+	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "LDA __asm_w0", "STA _fcc_fpr1",
+	    "LDX __asm_p1", "LDY #0",
+	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p1+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "@mc_l",
+	    "LDA |$0000,X", "STA [_fcc_fpr0],Y", "INY", "INY",
+	    "LDA |$0002,X", "STA [_fcc_fpr0],Y", "INY", "INY",
+	    "LDA |$0004,X", "STA [_fcc_fpr0],Y", "INY", "INY",
+	    "LDA |$0006,X", "STA [_fcc_fpr0],Y", "INY", "INY",
+	    "TXA", "CLC", "ADC #8", "TAX",
+	    "DEC _fcc_fpr1", "BNE @mc_l",
+	    "PLB");
+	if (n & 7)
+		memcpy((char *)to + (n & ~7U), (char *)from + (n & ~7U), n & 7);
+	return to;
+}
+
 void *fgx_far_alloc(unsigned long size)
 {
 	int b;
