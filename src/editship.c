@@ -61,7 +61,7 @@ bool decryptExtraShipsData(Uint8 *data)
 {
 	for (size_t i = EXTRA_SHIPS_FILE_SIZE - 1; ; --i)
 	{
-		data[i] ^= extraCryptKey[(i + 1) % 10];
+		data[i] ^= extraCryptKey[((unsigned int)i + 1) % 10];
 		if (i > 0)
 			data[i] ^= data[i - 1];
 		else

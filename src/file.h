@@ -47,6 +47,12 @@ long fileGetLength(File *file);
 
 size_t fileReadAtMost(File *file, void *data, size_t size);
 void fileReadExactly(File *file, void *data, size_t size);
+#ifdef __FGX__
+// tyrian.hdt is read a byte or two at a time, 40,000 times: straight from the
+// buffer, when it is there (fgx_far.c).
+void fgx_file_read(File *file, void *data, size_t size);
+#define fileReadExactly fgx_file_read
+#endif
 
 static inline uint8_t fileReadU8(File *file)
 {

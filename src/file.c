@@ -342,6 +342,9 @@ size_t fileReadAtMost(File *file, void *data, size_t size)
 	return read;
 }
 
+#ifdef __FGX__
+#undef fileReadExactly
+#endif
 void fileReadExactly(File *file, void *data, size_t size)
 {
 	if (file->error)

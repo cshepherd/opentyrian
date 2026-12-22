@@ -97,9 +97,9 @@ static void decrypt_string(char *s, size_t len)
 	if (len == 0)
 		return;
 
-	for (size_t i = len - 1; ; --i)
+	for (unsigned int i = len - 1; ; --i)  // a size_t's remainder is slow where int is 16 bits
 	{
-		s[i] ^= crypt_key[i % sizeof(crypt_key)];
+		s[i] ^= crypt_key[i % (unsigned int)sizeof(crypt_key)];
 		if (i == 0)
 			break;
 		s[i] ^= s[i - 1];

@@ -950,7 +950,7 @@ void encryptSaveData(Uint8 *data)
 
 	for (size_t i = 0; i < SAVE_FILE_SIZE; ++i)
 	{
-		data[i] ^= cryptKey[(i + 1) % 10];
+		data[i] ^= cryptKey[((unsigned int)i + 1) % 10];
 		if (i > 0)
 			data[i] ^= data[i - 1];
 	}
@@ -960,7 +960,7 @@ bool decryptSaveData(Uint8 *data)
 {
 	for (size_t i = SAVE_FILE_SIZE - 1; ; --i)
 	{
-		data[i] ^= cryptKey[(i + 1) % 10];
+		data[i] ^= cryptKey[((unsigned int)i + 1) % 10];
 		if (i > 0)
 			data[i] ^= data[i - 1];
 		else
