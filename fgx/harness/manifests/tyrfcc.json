@@ -5,47 +5,47 @@
  "timeout_s": 108,
  "stage_files": [
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t0",
+   "host": "@TYR_WORK@/rt/stage/t0",
    "prodos_dir": "/FGX/ROOT",
    "name": "t0"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t1",
+   "host": "@TYR_WORK@/rt/stage/t1",
    "prodos_dir": "/FGX/ROOT",
    "name": "t1"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t2",
+   "host": "@TYR_WORK@/rt/stage/t2",
    "prodos_dir": "/FGX/ROOT",
    "name": "t2"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t3",
+   "host": "@TYR_WORK@/rt/stage/t3",
    "prodos_dir": "/FGX/ROOT",
    "name": "t3"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t4",
+   "host": "@TYR_WORK@/rt/stage/t4",
    "prodos_dir": "/FGX/ROOT",
    "name": "t4"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t5",
+   "host": "@TYR_WORK@/rt/stage/t5",
    "prodos_dir": "/FGX/ROOT",
    "name": "t5"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t6",
+   "host": "@TYR_WORK@/rt/stage/t6",
    "prodos_dir": "/FGX/ROOT",
    "name": "t6"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/t7",
+   "host": "@TYR_WORK@/rt/stage/t7",
    "prodos_dir": "/FGX/ROOT",
    "name": "t7"
   },
   {
-   "host": "/tmp/scratch/tyr/rt/stage/rt.sh",
+   "host": "@TYR_WORK@/rt/stage/rt.sh",
    "prodos_dir": "/FGX/ROOT",
    "name": "rt.sh"
   }

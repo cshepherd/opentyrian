@@ -1,12 +1,12 @@
 #!/bin/zsh
 # prep.sh -- copy the worktree's UFS image and add OpenTyrian + its data.
 set -e
-W=~/Desktop/work/fgx-tyrian; M=~/Desktop/work/fgx; D=/tmp/scratch/tyr/img
+W=$TYR_BUILD; M=$TYR_FGX; D=${TYR_WORK:?source env.sh first}/img
 OUT=${OUT:-$D/tyr.fs}; BIN=${BIN:-$W/bin/tyrian.bin}
 cp $W/disk/fgxroot.fs $OUT
 F=(python3 $M/tools/fgxfs.py)
 $F mkdir $OUT /root/tyrian21
-for f in ~/Downloads/tyrian21/*; do
+for f in $TYR_DATA/*; do
   case "${f:l}" in *.exe|*.ovl|*.doc|*.diz|*.txt) continue;; esac
   $F put $OUT "$f" "/root/tyrian21/${${f:t}:l}" > /dev/null
 done

@@ -1,7 +1,7 @@
 # tickcost.py TAG DEMO: what the sound's interrupt did in a gss_ run, by part
-import struct,sys,re
-sys.path.insert(0,'/Users/me/Desktop/work/opentyrian/fgx/harness');import hwprof
-S='/tmp/scratch/tyr/'
+import os,struct,sys,re
+sys.path.insert(0,os.environ['TYR_HARNESS']);import hwprof
+S=os.environ['TYR_WORK']+'/'
 tag,n=sys.argv[1:3]; ld=S+'ld_'+(sys.argv[3] if len(sys.argv)>3 else tag)
 import glob,subprocess
 lab={}

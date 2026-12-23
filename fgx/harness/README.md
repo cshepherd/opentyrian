@@ -1,10 +1,12 @@
-# The Phase 0 measuring scripts
+# The measuring and checking scripts
 
-These were written in a session's scratch directory and are kept here as they
-were run, so the absolute paths in them (`/private/tmp/.../scratchpad`, written
-`S` or `P`) have to be changed before they run anywhere else.
+They are for zsh and macOS, with MAME built from FGX's tree and the patches in
+`cache/` and `menus/`. Where things are is in `env.sh`:
 
-- `run.sh`: a MAME test run with this Mac's settings; `A2CFG=5` is 12 MHz, the
+    . fgx/harness/env.sh        # and env.local.sh beside it for your own
+    fgx/harness/setup.sh        # once: folders, C helpers, manifests in FGX
+
+- `run.sh TEST...`: a run of FGX's MAME harness; `A2CFG=5` is 12 MHz, the
   default 7 is 16 MHz.
 - `fullbuild.sh`, `prep.sh`: the OS image from the fgx worktree, and a copy of
   it with Tyrian and its data (`OUT=`, `BIN=`).
@@ -14,7 +16,8 @@ were run, so the absolute paths in them (`/private/tmp/.../scratchpad`, written
 - `frames.py`, `align2.py`, `pcline.py`, `pcmap.py`, `count.py`: tick times,
   card against baseline tick by tick, samples by C line, by symbol, draw counts.
 - `guest/`: the scripts the manifests stage on the FGX disk as `/root/rt.sh`.
-- `manifests/`: go in fgx's `tools/mame_test/tests/`.
+- `manifests/`: the tests; `setup.sh` puts them in FGX's `tools/mame_test/tests/`.
+- `release.sh TAG`: what a disk is checked for before anyone gets it.
 - `net.py DIR`, `excess.py DIR`: a card run's ticks less what is uploaded ahead
   between them, with what was sent; the same against the no-draw build's ticks.
 - `cmp5.sh TAG`: demos 1-5 on the card with a picture every few seconds and the

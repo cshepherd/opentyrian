@@ -1,6 +1,6 @@
-Is the sound right? In MAME, against the original's. Paths are this machine's
-scratch, as in the rest of the harness; `align.c`, `onset.c` and `cmpwav.c` are
-built beside the scripts with `cc -O2 -w X.c -o X -lm`.
+Is the sound right? In MAME, against the original's.
+`../env.sh` first, as for the rest of the harness; `../setup.sh` builds `align`,
+`onset` and `cmpwav`.
 
 - `snd.sh TAG OUT SECONDS "COMMAND" [FRAMES...]`: a command on FGX, what the DOC
   plays to `OUT.wav` (left and right), the card's pictures at those frames;

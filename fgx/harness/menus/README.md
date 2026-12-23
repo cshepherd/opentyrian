@@ -1,5 +1,5 @@
 The menus, the shop and the moving pictures: are they the desktop's, and what do
-they cost? Paths are this machine's scratch, as in the rest of the harness.
+they cost? `../env.sh` first, as for the rest of the harness.
 
 **Pictures.** `TYR_KEYS=script` plays keys (`U D L R`, `E`nter, `X` for Esc,
 letters) on a clock that counts, and `TYR_PICS=file` lists a sum of every

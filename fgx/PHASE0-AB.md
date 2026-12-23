@@ -32,7 +32,7 @@ Date 2026-12-20. Brief: "OpenTyrian on fgx and the cCc A2N20v2-GS".
 
 | Item | Value |
 |---|---|
-| OpenTyrian | `opentyrian/opentyrian` `26e40a2012903812f16aae5dd6af2be50b96b5cb` (2026-11-01), GPL-2.0. Clone at `~/Desktop/work/opentyrian`, branch `fgx-phase0`. |
+| OpenTyrian | `opentyrian/opentyrian` `26e40a2012903812f16aae5dd6af2be50b96b5cb` (2026-11-01), GPL-2.0. Clone at `~/Desktop/work/opentyrian`, now published as `fgx-port`. |
 | Data | Tyrian 2.1 freeware, `~/Downloads/tyrian21` (unchanged, kept outside the source tree). |
 | Desktop build | `make` with Apple clang and Homebrew SDL2 2.32.10. SDL2_net is absent, so there is no networking. Upstream still builds unchanged. |
 | fgx toolchain | `~/Desktop/work/fgx` `cec3a5b69ed0` (`feat/a2fpga`). `toolchain/fcc` was used as built. A scratch copy with one patch is in the scratchpad (B-1 below). |

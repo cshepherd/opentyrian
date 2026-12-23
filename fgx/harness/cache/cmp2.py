@@ -1,7 +1,7 @@
-import struct,bisect,sys
+import os,struct,bisect,sys
 from collections import defaultdict
-sys.path.insert(0,'/Users/me/Desktop/work/opentyrian/fgx/harness');import hwprof
-S='/tmp/scratch/tyr/'
+sys.path.insert(0,os.environ['TYR_HARNESS']);import hwprof
+S=os.environ['TYR_WORK']+'/'
 bank={0x70:'seg0',0x71:'seg2',0x72:'seg3',0x73:'seg4',0x74:'seg5',0x75:'seg6',0x76:'seg7'}
 def prof(T):
     segs=hwprof.segments(S+'ld_'+T);A=defaultdict(lambda:[0,0])

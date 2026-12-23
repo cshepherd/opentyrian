@@ -1,6 +1,6 @@
 """cmp.py DIR FRAMESDIR [demos]: match DIR/*_card.png with the desktop's ticks."""
 import sys,zlib,struct,glob,subprocess,os,re
-S='/tmp/scratch/tyr'
+S=os.environ['TYR_WORK']
 def raw(p):
     b=open(p,'rb').read(); i=8; d=b''
     while i<len(b):

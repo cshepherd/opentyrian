@@ -1,8 +1,8 @@
 #!/bin/zsh
 # pic.sh TAG NAME "KEYS" N: picture N, desktop | fgx | difference -> NAME.N.png
-cd /tmp/scratch/tyr/hw6/dk
-(cd w; SDL_VIDEODRIVER=dummy HOME=$PWD TYR_KEYS="$3" TYR_PICS=../d TYR_PIC=$4 TYR_PICALL=../all ~/Desktop/work/opentyrian/opentyrian-trace -s -j -x -t ~/Downloads/tyrian21 > /dev/null 2>&1)
-./fgx.sh $1 $2 "$3" $4 | head -1
+cd ${TYR_WORK:?source env.sh first}/hw6/dk
+(cd w; SDL_VIDEODRIVER=dummy HOME=$PWD TYR_KEYS="$3" TYR_PICS=../d TYR_PIC=$4 TYR_PICALL=../all $TYR_SRC/opentyrian-trace -s -j -x -t $TYR_DATA > /dev/null 2>&1)
+$TYR_HARNESS/menus/fgx.sh $1 $2 "$3" $4 | head -1
 python3 - $2 $4 <<'P'
 import sys,subprocess
 n,k=sys.argv[1],int(sys.argv[2]);R=768+64000;f=open('all','rb');f.seek(k*R);r=f.read(R);p=[r[i*3:i*3+3] for i in range(256)];a=r[768:];b=open('%s.fgx.%d.bin'%(n,k),'rb').read()

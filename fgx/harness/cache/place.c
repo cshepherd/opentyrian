@@ -49,7 +49,7 @@ int main(int c, char **v) {
 	rng = 88172645463325252ull + 7919ull * atoi(v[3]); for (int i = 0; i < 50; i++) rnd(2);
 	/* how much of the trace runs in each unit: moves favour busy ones */
 	int *hot = malloc(nu * 4), nh = 0; { long *z = calloc(nu, 8); for (uint32_t i = 0; i < nr; i++) if (r[i].b >= 0) z[r[i].b] += r[i].ln; for (uint32_t i = 0; i < nu; i++) if (z[i] > acc / 100000) hot[nh++] = i; } fprintf(stderr, "%d busy units\n", nh);
-	step = 6; long cur = cost(0), best = 1L << 60; time_t t0 = time(0); long n = 0; double T0 = cur * 0.01, T1 = cur * 0.0002, T = T0;
+	step = 6; long cur = cost(0), best = 1L << 60; time_t t0 = time(0); long n = 0; int cool = getenv("COOL") != 0; double T0 = cur * (cool ? 0.003 : 0.01), T1 = cur * (cool ? 0.0001 : 0.0002), T = T0;
 	int *sv[NS], sc[NS]; for (int s = 0; s < NS; s++) sv[s] = malloc(nu * 4);
 	for (;; n++) {
 		double fr = difftime(time(0), t0) / secs; if (fr >= 1) break; T = T0 * pow(T1 / T0, fr);

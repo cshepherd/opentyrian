@@ -7,7 +7,7 @@ to the nearest start at or below its offset in that segment."""
 import bisect, glob, json, os, re, sys
 from collections import Counter
 
-LD = os.environ.get("LD_DIR") or os.path.expanduser("~/Desktop/work/fgx-tyrian/tools/tyrian-fgx2/dyn.ld")
+LD = os.environ.get("LD_DIR") or os.environ['TYR_BUILD']+'/tools/tyrian-fgx2/dyn.ld'
 DEFAULT = "70=seg0,71=seg2,72=seg3,73=seg4,74=seg5,75=seg6,76=seg7"
 ENT = re.compile(r"\|\s*Global\s*\|.*?\|\s*0B/([0-9A-F]{4})\s*\|\s*(\S+)\s+ENT\b")
 

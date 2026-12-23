@@ -1,7 +1,7 @@
 # kprof.py BINFILE BANK: the kernel's time by routine
-import struct,sys,re,bisect
+import os,struct,sys,re,bisect
 from collections import defaultdict
-f,bk=sys.argv[1],int(sys.argv[2],16); W='/Users/me/Desktop/work/fgx-tyrian/build/'
+f,bk=sys.argv[1],int(sys.argv[2],16); W=os.environ['TYR_BUILD']+'/build/'
 L=[]
 for n in ('fgx_S01_KernelMain_Output.txt','fgx_S02_BlockDriver_Output.txt'):
     for l in open(W+n,errors='replace'):

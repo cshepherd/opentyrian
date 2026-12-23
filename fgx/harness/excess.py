@@ -1,6 +1,6 @@
 """excess.py CARD_DIR: tick time over the no-draw build's same tick, against descriptors and sending."""
-import sys
-S='/tmp/scratch/tyr'
+import os,sys
+S=os.environ['TYR_WORK']
 def ticks(f):
     t=[];acc=0;op=0
     for l in open(f):

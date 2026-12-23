@@ -15,7 +15,7 @@
  },
  "stage_files": [
   {
-   "host": "/tmp/scratch/tyr/st5/rt.sh",
+   "host": "@TYR_HARNESS@/guest/st5_rt.sh",
    "prodos_dir": "/FGX/ROOT",
    "name": "rt.sh"
   }

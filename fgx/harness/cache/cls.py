@@ -2,7 +2,7 @@
 import sys,glob,re,os,struct
 from collections import Counter,defaultdict
 sys.path.insert(0,'..'); import hwprof
-D=os.path.expanduser('~/Desktop/work/tyrian-hw/profile-4/')
+D=os.environ['TYR_PROFILE']+'/'
 segs=hwprof.segments(D+'dyn.ld')
 ins={}
 for f in sorted(glob.glob(D+'dyn.ld/seg*_Output.txt')):

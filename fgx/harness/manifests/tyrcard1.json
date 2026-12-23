@@ -30,7 +30,7 @@
  },
  "stage_files": [
   {
-   "host": "/tmp/scratch/tyr/cardrun/rt1.sh",
+   "host": "@TYR_HARNESS@/guest/cardrun_rt1.sh",
    "prodos_dir": "/FGX/ROOT",
    "name": "rt.sh"
   }

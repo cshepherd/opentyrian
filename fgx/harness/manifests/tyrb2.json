@@ -1,0 +1,48 @@
+{
+ "name": "tyrb2",
+ "description": "scratch: the manifest the scripts make theirs from",
+ "command": "sh /root/rt.sh",
+ "timeout_s": 4800,
+ "console_cols": 160,
+ "mame_slots": [
+  "-sl3",
+  "a2fpga",
+  "-snapview",
+  "native",
+  "-snapsize",
+  "1280x720"
+ ],
+ "expect": {
+  "screen_lacks": [
+   "panic",
+   "PANIC"
+  ]
+ },
+ "exit_on_prompt": {
+  "sentinel": "fgx#",
+  "count_delta": 1
+ },
+ "stage_files": [
+  {
+   "host": "@TYR_HARNESS@/guest/rttyrb2.sh",
+   "prodos_dir": "/FGX/ROOT",
+   "name": "rt.sh"
+  }
+ ],
+ "png_snaps": {
+  "s3500": 3500,
+  "s6000": 6000,
+  "s8500": 8500,
+  "s11000": 11000,
+  "s13500": 13500,
+  "s16000": 16000,
+  "s18500": 18500,
+  "s21000": 21000,
+  "s23500": 23500,
+  "s26000": 26000,
+  "s28500": 28500,
+  "s31000": 31000,
+  "s33500": 33500,
+  "s36000": 36000
+ }
+}

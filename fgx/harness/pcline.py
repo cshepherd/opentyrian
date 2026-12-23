@@ -1,7 +1,7 @@
 """pcline.py SAMPLES.json -- samples per C source line (FCC_LINES=1 builds), from the listing's `; @L n' comments."""
 import json, os, re, sys, bisect
 from collections import Counter
-LD = os.environ.get("LD_DIR") or os.path.expanduser("~/Desktop/work/fgx-tyrian/tools/tyrian-fgx2/dyn.ld")
+LD = os.environ.get("LD_DIR") or os.environ['TYR_BUILD']+'/tools/tyrian-fgx2/dyn.ld'
 BM = {0x70:"seg0",0x71:"seg2",0x72:"seg3",0x73:"seg4",0x74:"seg5",0x75:"seg6",0x76:"seg7"}
 def load(seg):
     rows = []; func = None; cur = None

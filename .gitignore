@@ -39,4 +39,5 @@ tyrian.sav
 /obj-trace/
 /opentyrian-trace
 __pycache__/
+/fgx/harness/env.local.sh
 .DS_Store

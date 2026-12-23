@@ -2,10 +2,10 @@
 """Run fcc fixture binaries on FGX (main repo's system) in chunks; compare to oracle.json.
 usage: run_all.py [--chunk N] [--names a,b,...] [--out results.json]"""
 import argparse, glob, json, os, re, subprocess, sys, shutil
-T = os.path.expanduser('~/Desktop/work/fgx-tyrian/toolchain/tests')
-MAIN = os.path.expanduser('~/Desktop/work/fgx')
-S = '/tmp/scratch/tyr/rt'
-RUN = '/tmp/scratch/run.sh'
+T = os.environ['TYR_BUILD']+'/toolchain/tests'
+MAIN = os.environ['TYR_FGX']
+S = os.environ['TYR_WORK']+'/rt'
+RUN = os.environ['TYR_HARNESS']+'/run.sh'
 ap = argparse.ArgumentParser(); ap.add_argument('--chunk', type=int, default=60)
 ap.add_argument('--names', default=''); ap.add_argument('--out', default=S + '/results.json')
 a = ap.parse_args()

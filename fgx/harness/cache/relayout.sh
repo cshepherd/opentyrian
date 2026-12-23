@@ -1,13 +1,13 @@
 #!/bin/zsh
 # relayout.sh TAG OUTTAG [SECONDS]: search from the build now in fgx-tyrian (img/tyr_TAG.fs), build the best as OUTTAG
-S=/tmp/scratch/tyr; T=$1; O=$2; SEC=${3:-900}; W=~/Desktop/work/fgx-tyrian; export PATH=$S/../bin:$PATH
+S=${TYR_WORK:?source env.sh first}; T=$1; O=$2; SEC=${3:-900}; W=$TYR_BUILD;
 rm -rf $S/ld_$T $S/ld_$T.split; cp -R $W/tools/tyrian-fgx2/dyn.ld $S/ld_$T; cp -R $W/tools/tyrian-fgx2/dyn.ld.split $S/ld_$T.split
 cd $S/place; e=(100000000 75000000 40000000 28000000 40000000); export GSTRACE GSTRACE_EVERY GSTRACE_N=1200000
-for n in 1 2 3 4 5; do GSTRACE=$S/hw3/tl$n.bin; GSTRACE_EVERY=$e[$n]; ./misss.sh $T $n; python3 model.py $S/ld_$T $S/ld_$T.split ../hw3/tl$n.bin d$n.bin > /dev/null || exit 1; done; unset GSTRACE GSTRACE_EVERY GSTRACE_N
+for n in 1 2 3 4 5; do GSTRACE=$S/hw3/tl$n.bin; GSTRACE_EVERY=$e[$n]; $TYR_HARNESS/cache/misss.sh $T $n; python3 $TYR_HARNESS/cache/model.py $S/ld_$T $S/ld_$T.split ../hw3/tl$n.bin d$n.bin > /dev/null || exit 1; done; unset GSTRACE GSTRACE_EVERY GSTRACE_N
 # the shop, too: tl6
-rm -rf $S/ld_m6; cp -R $S/ld_$T $S/ld_m6; A=$(cd $S/hw6; python3 addr.py m6 fgx_card_showvga)
-rm -f $S/hw3/tl6.bin; GSTRACE=$S/hw3/tl6.bin GSTRACE_EVERY=1500000 GSTRACE_N=1200000 GSTICKS=60-250 $S/hw6/cost.sh $T m6 $A "EEEEEEEDDDDUUEDDUUDEDEEXXXXDDEDDXXDEDEE" | tail -1
-python3 model.py $S/ld_$T $S/ld_$T.split ../hw3/tl6.bin d6.bin > /dev/null || exit 1
+rm -rf $S/ld_m6; cp -R $S/ld_$T $S/ld_m6; A=$(cd $S/hw6; python3 $TYR_HARNESS/menus/addr.py m6 fgx_card_showvga)
+rm -f $S/hw3/tl6.bin; GSTRACE=$S/hw3/tl6.bin GSTRACE_EVERY=1500000 GSTRACE_N=1200000 GSTICKS=60-250 $TYR_HARNESS/menus/cost.sh $T m6 $A "EEEEEEEDDDDUUEDDUUDEDEEXXXXDDEDDXXDEDEE" | tail -1
+python3 $TYR_HARNESS/cache/model.py $S/ld_$T $S/ld_$T.split ../hw3/tl6.bin d6.bin > /dev/null || exit 1
 python3 - <<'P'
 import struct
 W=[];head=None
@@ -19,7 +19,7 @@ print('windows',[len(w) for w in W])
 d=b''.join(w[(k*len(w))//13] for k in range(13) for w in W[:5])+b''.join(W[5][(k*len(W[5]))//5] for k in range(5))
 open('all3.bin','wb').write(struct.pack('<4I',*head[:2],len(d)//12,0)+head[2]+d)
 P
-rm -f c?.txt; for i in 1 2 3 4; do ./place5 all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; for i in 5 6 7; do ./place6 all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; wait
+rm -f c?.txt; for i in 1 2 3 4; do ./place all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; for i in 5 6 7; do COOL=1 ./place all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; wait
 head -1 cl1.txt; tail -qn1 cl?.txt; B=$(tail -qn1 cl?.txt | sed 's/:.*end \([0-9]*\).*/ \1/' | sort -k2n | head -1 | cut -d' ' -f1); echo best $B
 F=$W/src/userland/tyrian/link.order; cp $F $S/place/link.order.$T; { grep '^#' $S/place/link.order.$T; cat $B; } > $F
-$S/card/build_card.sh $O; grep -v WARN $W/bin/tyrian.bin.log | cut -c1-200; ./misss.sh $O 1 2 3 4 5
+$TYR_HARNESS/build_card.sh $O; grep -v WARN $W/bin/tyrian.bin.log | cut -c1-200; $TYR_HARNESS/cache/misss.sh $O 1 2 3 4 5
