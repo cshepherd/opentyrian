@@ -17,7 +17,9 @@ Placement, for fgx-tyrian's `src/userland/tyrian/link.order`:
    offset, given the build's `dyn.ld` and `dyn.ld.split`.
 2. `place MODEL SECONDS SEED OUT [ORDER]` anneals the functions' positions;
    its objective is every sixth window, its last line all of them.
-3. `miss.sh TAG DEMO...` measures a build (paths are this machine's scratch).
+3. `miss.sh TAG DEMO...` measures a build (paths are this machine's scratch),
+   without sound; `misss.sh` with it, from manifests `tyrhs1` to `5`, which are
+   `tyrhp1` to `5` without the game's `-s`.
 
 Record again from the new build before the last search: the compiler's helpers
 sit after the functions and move with them.
@@ -36,3 +38,7 @@ Demo 2's slow stretches are 3797-3878 and 4770-4850.
 line for each (`../menus`). `relayout.sh` records a visit to the shop with it, for
 five windows beside the demos' thirteen each. `cmp2.py TAG TAG` says which
 functions a build's clocks and misses came or went with.
+
+`GSLAST=address` writes the last 60,000 instructions before that one is first
+run to `/tmp/gslast.txt`, with the registers. The kernel's trap is slot 7 of the
+far bank, `7d0022` on an 8 MB machine: it finds a wild jump in a minute.

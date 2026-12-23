@@ -113,6 +113,7 @@ void delayUntilElapsed(void)
 		SDL_Delay(((Uint32)diff + half) >> 10);
 }
 
+#ifndef __FGX__  // fgx/port/fgx_loudness.c
 static void loadSounds(size_t soundsOffset, size_t soundsCount, const char *filename, bool trim, SDL_AudioCVT *cvt)
 {
 	File file = dataFileOpen(filename, "rb");
@@ -215,6 +216,7 @@ void loadSndFile(bool xmas)
 	const char *voiceFilename = xmas ? "voicesc.snd" : "voices.snd";
 	loadSounds(SFX_COUNT, VOICE_COUNT, voiceFilename, true, &cvt);
 }
+#endif
 
 void JE_playSampleNum(JE_byte samplenum)
 {

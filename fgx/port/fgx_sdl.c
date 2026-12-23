@@ -24,6 +24,8 @@
 void fgx_card_close(void);
 bool trace_virtual(void);
 long fgx_lclock(void);             /* fgx_trace.c: screen lines, 262 a frame */
+bool fgx_tick_on(void);            /* fgx_loudness.c: the sound's tick counts, */
+unsigned long fgx_ms(void);        /* milliseconds too */
 
 /* ---- core ---- */
 
@@ -88,7 +90,7 @@ static Uint32 real_ms(void)
 Uint32 SDL_GetTicks(void)
 {
 	if (!trace_virtual())
-		return real_ms();
+		return fgx_tick_on() ? fgx_ms() : real_ms();
 	if (++getticks_calls % 256 == 0)  /* let pure polling loops make progress */
 		++vclock;
 	return (Uint32)vclock;
@@ -98,9 +100,9 @@ void SDL_Delay(Uint32 ms)
 {
 	if (!trace_virtual())
 	{
-		const Uint32 from = real_ms();
+		const Uint32 from = SDL_GetTicks();
 
-		while (real_ms() - from < ms)
+		while (SDL_GetTicks() - from < ms)
 			;
 		return;
 	}

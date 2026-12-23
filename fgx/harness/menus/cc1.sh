@@ -10,4 +10,4 @@ j=json.load(open(T+'tyrb2.json'));j['name']='tyrcc1';j['timeout_s']=120;j.pop('p
 j['stage_files']=[{"host":S+"cardrun/rtcc1.sh","prodos_dir":"/FGX/ROOT","name":"rt.sh"},{"host":"/tmp/cc1/a.bin","prodos_dir":"/FGX/ROOT","name":"a.bin"}];json.dump(j,open(T+'tyrcc1.json','w'))
 open(S+'cardrun/rtcc1.sh','w').write('chmod 755 /root/a.bin\n/root/a.bin > /root/o.txt 2>&1\necho rc $? >> /root/o.txt\nsync\n')
 P
-rm -rf /tmp/fgx_test_tyrcc1; FGX_DISK_BASE=$S/img/tyr_ky5.fs $S/../run.sh tyrcc1 > /tmp/cc1/log 2>&1; python3 ~/Desktop/work/fgx/tools/fgxfs.py cat /tmp/fgx_test_tyrcc1/fgxroot.fs /root/o.txt
+rm -rf /tmp/fgx_test_tyrcc1; FGX_DISK_BASE=$S/img/tyr_${IMG:-ky5}.fs $S/../run.sh tyrcc1 > /tmp/cc1/log 2>&1; python3 ~/Desktop/work/fgx/tools/fgxfs.py cat /tmp/fgx_test_tyrcc1/fgxroot.fs /root/o.txt

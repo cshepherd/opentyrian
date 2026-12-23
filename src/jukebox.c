@@ -45,12 +45,18 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 	bool fx = false;
 	int fx_num = 0;
 
+#if defined(__FGX__) && defined(TYR_CARD)  // the card fades by itself
+	bool shown = false;
+#else
 	int palette_fade_steps = 15;
 
 	int diff[256][3];
 	init_step_fade_palette(diff, vga_palette, 0, 255);
+#endif
 
+#ifndef __FGX__
 	JE_starlib_init();
+#endif
 
 	int fade_volume = tyrMusicVolume;
 	
@@ -87,7 +93,12 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 
 		KeyboardInput keyboardInput;
 
+#ifdef __FGX__
+		// No stars: they are 7 KB of program, and there is no room.
+		bool gotKeyboardInput = keyboardGetInput(&keyboardInput);
+#else
 		bool gotKeyboardInput = starLibMain(&keyboardInput);
+#endif
 
 		if (!hide_text)
 		{
@@ -105,10 +116,18 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 			drawFontHvAligned(VGAScreen, x, 190, buffer,                                     FONT_SMALL, ALIGN_CENTER, 1, 4);
 		}
 
+#if defined(__FGX__) && defined(TYR_CARD)
+		JE_showVGA();
+
+		if (!shown)
+			fade_palette(vga_palette, 15, 0, 255);
+		shown = true;
+#else
 		if (palette_fade_steps > 0)
 			step_fade_palette(diff, palette_fade_steps--, 0, 255);
 		
 		JE_showVGA();
+#endif
 
 		waitUntilElapsed();
 
@@ -190,6 +209,14 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 			}
 		}
 		
+#if defined(__FGX__) && defined(TYR_CARD)
+		(void)quitting;
+		if (trigger_quit)
+		{
+			fade_black(15);
+			break;
+		}
+#else
 		// user wants to quit, start fade-out
 		if (trigger_quit && !quitting)
 		{
@@ -204,6 +231,7 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 		// if fade-out finished, we can finally quit
 		if (quitting && palette_fade_steps == 0)
 			break;
+#endif
 	}
 
 	set_volume(tyrMusicVolume, fxVolume);

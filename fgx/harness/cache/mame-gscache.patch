@@ -1,6 +1,6 @@
 --- a/src/devices/cpu/g65816/g65816.cpp
 +++ b/src/devices/cpu/g65816/g65816.cpp
-@@ -235,11 +235,88 @@
+@@ -235,11 +235,90 @@
  /* ======================================================================== */
  
  #define ADDRESS_65816(A) ((A)&0x00ffffff)
@@ -79,6 +79,8 @@
 +		std::fclose(f);
 +	}
 +} gsc;
++// GSLAST=pc: the last 60,000 instructions before it is first run, to gslast.txt
++struct gsl_t { u32 stop = std::getenv("GSLAST") ? std::strtoul(std::getenv("GSLAST"), nullptr, 16) : 0; struct { u32 pc; u16 s, d, a, x, y; u8 b, p; } r[60000]; u32 n = 0; bool done = false; } gsl;
 +}
  
  unsigned g65816_device::g65816i_read_8_normal(unsigned address)
@@ -89,7 +91,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -247,6 +324,7 @@
+@@ -247,6 +326,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -97,15 +99,19 @@
  	return g65816_read_8_immediate(address);
  }
  
-@@ -254,6 +332,7 @@
+@@ -254,6 +334,11 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
++	if (gsl.stop && !gsl.done) {
++		auto &q = gsl.r[gsl.n++ % 60000]; q.pc = address; q.s = REGISTER_S; q.d = REGISTER_D; q.a = REGISTER_A | REGISTER_B; q.x = REGISTER_X; q.y = REGISTER_Y; q.b = REGISTER_DB >> 16; q.p = FLAG_M | FLAG_X | (FLAG_I ? 4 : 0);
++		if (address == gsl.stop) { gsl.done = true; FILE *f = std::fopen("/tmp/gslast.txt", "w"); for (u32 i = 0; i < 60000; i++) { auto &z = gsl.r[(gsl.n + i) % 60000]; std::fprintf(f, "%06x S%04x D%04x A%04x X%04x Y%04x B%02x %02x\n", z.pc, z.s, z.d, z.a, z.x, z.y, z.b, z.p); } std::fclose(f); }
++	}
 +	if (gsc.out) { gsc.op(address, total_cycles()); gsc.read(address, true); }
  	return g65816_read_8_opcode(address);
  }
  
-@@ -270,6 +349,7 @@
+@@ -270,6 +355,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}
@@ -113,7 +119,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -286,6 +366,7 @@
+@@ -286,6 +372,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -121,7 +127,7 @@
  	g65816_write_8(address, MAKE_UINT_8(value));
  }
  
-@@ -302,6 +383,7 @@
+@@ -302,6 +389,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}

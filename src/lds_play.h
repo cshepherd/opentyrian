@@ -24,7 +24,14 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#ifdef __FGX__
+bool fgx_song_playing(void);  // fgx/port/fgx_loudness.c
+#define playing fgx_song_playing()
+bool fgx_song_looped(void);
+#define songlooped fgx_song_looped()
+#else
 extern bool playing, songlooped;
+#endif
 
 int lds_update(void);
 bool lds_load(const void *data, size_t size);

@@ -50,12 +50,32 @@ static int vline(void)
 	return (((vc_v & 0xFF) << 1) | ((vc_h >> 7) & 1)) - 0xFA;
 }
 
+/* Lines since the tick.  Its interrupt comes in the middle of the line the
+ * vertical counter calls $1C0, and is over in a later one: so one that reads
+ * $1C0 is before it, and one that reads $1C1 after. */
+int fgx_tick_lines(void)
+{
+	int p = vline() - (0x1C1 - 0xFA);
+
+	return p < 0 ? p + 262 : p;
+}
+
+bool fgx_tick_on(void);          /* fgx_loudness.c's own count of ticks() */
+long fgx_frames(void);
+
 /* Lines since the start of the IIgs frame that ticks() counts. */
 static long lclock(void)
 {
 	long t;
 	int p, p2;
 
+	if (fgx_tick_on()) {
+		do {
+			t = fgx_frames();
+			p = fgx_tick_lines();
+		} while (t != fgx_frames());
+		return t * 262 + p;
+	}
 	/* ticks() moves at tick_line: if the line has not passed it between the
 	 * two readings, t is the frame of both. */
 	do {

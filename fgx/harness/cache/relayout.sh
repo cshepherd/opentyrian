@@ -3,7 +3,7 @@
 S=/tmp/scratch/tyr; T=$1; O=$2; SEC=${3:-900}; W=~/Desktop/work/fgx-tyrian; export PATH=$S/../bin:$PATH
 rm -rf $S/ld_$T $S/ld_$T.split; cp -R $W/tools/tyrian-fgx2/dyn.ld $S/ld_$T; cp -R $W/tools/tyrian-fgx2/dyn.ld.split $S/ld_$T.split
 cd $S/place; e=(100000000 75000000 40000000 28000000 40000000); export GSTRACE GSTRACE_EVERY GSTRACE_N=1200000
-for n in 1 2 3 4 5; do GSTRACE=$S/hw3/tl$n.bin; GSTRACE_EVERY=$e[$n]; ./miss.sh $T $n; python3 model.py $S/ld_$T $S/ld_$T.split ../hw3/tl$n.bin d$n.bin > /dev/null || exit 1; done; unset GSTRACE GSTRACE_EVERY GSTRACE_N
+for n in 1 2 3 4 5; do GSTRACE=$S/hw3/tl$n.bin; GSTRACE_EVERY=$e[$n]; ./misss.sh $T $n; python3 model.py $S/ld_$T $S/ld_$T.split ../hw3/tl$n.bin d$n.bin > /dev/null || exit 1; done; unset GSTRACE GSTRACE_EVERY GSTRACE_N
 # the shop, too: tl6
 rm -rf $S/ld_m6; cp -R $S/ld_$T $S/ld_m6; A=$(cd $S/hw6; python3 addr.py m6 fgx_card_showvga)
 rm -f $S/hw3/tl6.bin; GSTRACE=$S/hw3/tl6.bin GSTRACE_EVERY=1500000 GSTRACE_N=1200000 GSTICKS=60-250 $S/hw6/cost.sh $T m6 $A "EEEEEEEDDDDUUEDDUUDEDEEXXXXDDEDDXXDEDEE" | tail -1
@@ -22,4 +22,4 @@ P
 rm -f c?.txt; for i in 1 2 3 4; do ./place5 all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; for i in 5 6 7; do ./place6 all3.bin $SEC $i c$i.txt 2> cl$i.txt & done; wait
 head -1 cl1.txt; tail -qn1 cl?.txt; B=$(tail -qn1 cl?.txt | sed 's/:.*end \([0-9]*\).*/ \1/' | sort -k2n | head -1 | cut -d' ' -f1); echo best $B
 F=$W/src/userland/tyrian/link.order; cp $F $S/place/link.order.$T; { grep '^#' $S/place/link.order.$T; cat $B; } > $F
-$S/card/build_card.sh $O; grep -v WARN $W/bin/tyrian.bin.log | cut -c1-200; ./miss.sh $O 1 2 3 4 5
+$S/card/build_card.sh $O; grep -v WARN $W/bin/tyrian.bin.log | cut -c1-200; ./misss.sh $O 1 2 3 4 5
