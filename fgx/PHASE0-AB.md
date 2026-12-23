@@ -239,7 +239,7 @@ The card's gateware and firmware, the fgx kernel and loader, and FCC all belong 
 - **The 8-segment cap** (`FGX2_MAX_SEGS`, `include/loader.s`; `MAX_SEGS`, `fgx_ld.py`) can be raised in the loader and linker.
 - **FCC gaps** get fixed in FCC, each with a fixture.
 
-### FCC work (worktree `~/Desktop/work/fgx-tyrian`, branch `tyrian/fcc`, uncommitted)
+### FCC work (fgx branch `feat/fcc-fixes`)
 
 | Gap | Fix | Fixture (M47/) |
 |---|---|---|
@@ -404,7 +404,7 @@ Comparing pictures found four faults that the state log could not: a palette and
 
 ### What the card needed
 
-Without these the picture could not be made; all are in the gateware (fgx branch `tyrian/card`), with MAME's card and the test benches alike:
+Without these the picture could not be made; all are in the gateware (fgx branch `feat/a2fpga-graphics`), with MAME's card and the test benches alike:
 
 1. **Sprites that shadow, average and recolour.** The card has to do these, since the CPU cannot read its picture.
 2. **Three layers of 24x28 cells, a window, and sprites between any two.** Every one of the demos draws all three layers. A whole level is on the card (at most 213 different cells), so a scroll is 12 bytes a tick and nothing is streamed.
