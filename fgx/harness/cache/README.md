@@ -31,3 +31,8 @@ two builds with it, tick by tick.
 `address` is the entry of something called once a tick (`trace_frame`, bank $70
 on, from the listing), and the ticks are counted from the profiler's start.
 Demo 2's slow stretches are 3797-3878 and 4770-4850.
+
+`GSFREE=out.log` counts from the first `GSTICK` on, profiler or none, with a
+line for each (`../menus`). `relayout.sh` records a visit to the shop with it, for
+five windows beside the demos' thirteen each. `cmp2.py TAG TAG` says which
+functions a build's clocks and misses came or went with.

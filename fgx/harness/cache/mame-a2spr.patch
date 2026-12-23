@@ -8,7 +8,7 @@
  	void draw_tile_row(unsigned tile, unsigned row, bool flip, int x, u8 *output, u8 mode = 0);
  	void draw_pixels(const u8 *pixels, int count, bool flip, int x, u8 *output, u8 mode);
  	void draw_console_line(int y, u8 *output);
-@@ -890,7 +891,7 @@
+@@ -893,7 +894,7 @@
  			m_over.scroll[n] = (m_scroll_bytes[2 * n] | (m_scroll_bytes[2 * n + 1] << 8)) & 0x3ff;
  		m_over.layers = data & 0x1f;
  		break;
@@ -17,7 +17,7 @@
  	case REG_CELLS:
  		m_over.places = m_cell_places;
  		m_over.cells = data & 0x03;
-@@ -1112,6 +1113,7 @@
+@@ -1115,6 +1116,7 @@
  		const u8 previous = m_control;
  		const bool previous_wide = m_wide;
  		m_control = control_valid(data, m_ext_format) ? data : 0x48;
@@ -25,7 +25,7 @@
  		m_wide = ((m_control & 7) == MODE_EXTENDED) && (m_ext_format == EXT_PIXELS_720P);
  		if (((previous ^ m_control) & 0x87) || (previous_wide != m_wide))
  		{
-@@ -2171,3 +2173,27 @@
+@@ -2181,3 +2183,27 @@
  			a2bus_a2fpga_device,
  			"a2fpga",
  			"A2FPGA IIgs Video and Sound Card")

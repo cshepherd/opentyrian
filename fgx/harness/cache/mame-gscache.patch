@@ -1,9 +1,10 @@
 --- a/src/devices/cpu/g65816/g65816.cpp
 +++ b/src/devices/cpu/g65816/g65816.cpp
-@@ -236,10 +236,78 @@
+@@ -235,11 +235,88 @@
+ /* ======================================================================== */
  
  #define ADDRESS_65816(A) ((A)&0x00ffffff)
- 
++
 +
 +// ---- scratch: passive cache models (GSCACHE=out file).  Counting runs while
 +// the game's profiler holds the interrupt vector at $E10010.
@@ -45,24 +46,33 @@
 +		gsc_rec &r = h[pc];
 +		if (on && !code) r.reads++;
 +		if (on && tout && !slow(a)) trace(a, code ? 0 : 1);
-+		if (slow(a)) { if (on) r.slow++; return; }
++		if (slow(a)) { tot[2]++; if (on) r.slow++; return; }
 +		const u32 ix[4] = { a & 0x7fff, (a & 0x7fff) >> 2, a & 0x1fff, a & 0x7fff };
 +		const u32 tg[4] = { a >> 15, a >> 15, a >> 13, a >> 15 };
-+		for (int i = 0; i < 4; i++) if (tag[i][ix[i]] != tg[i]) { tag[i][ix[i]] = tg[i]; if (on) (code ? r.code : r.data)[i]++; }
++		for (int i = 0; i < 4; i++) if (tag[i][ix[i]] != tg[i]) { tag[i][ix[i]] = tg[i]; if (!i) tot[code ? 0 : 1]++; if (on) (code ? r.code : r.data)[i]++; }
 +	}
 +	void write(u32 a, u8 v) {
-+		if (a == 0xe10013) {
++		if (a == 0xe10013 && !fr) {
 +			const bool want = v != 0x7c; // FGX's kernel bank here; anything else is the game's stub
 +			if (want && !prof) { tick = -1; std::free(h); h = (gsc_rec *)std::calloc(1 << 24, sizeof(gsc_rec)); }
 +			if (!want && prof) { dump(); if (tf) { flush(); std::fclose(tf); tf = nullptr; } }
 +			prof = want; on = want && inwin(); std::fprintf(stderr, "gscache: vector bank %02x\n", v);
 +		}
 +		if (on) { h[pc].writes++; if (slow(a)) h[pc].slow++; }
-+		if (slow(a)) return;
++		tot[3]++; if (slow(a)) { tot[2]++; return; }
 +		if (on && tout) trace(a, 2);
 +		tag[0][a & 0x7fff] = a >> 15; tag[2][a & 0x1fff] = a >> 13;
 +	}
-+	void op(u32 a, u64 now) { if (prof && ta && a == tickpc) { tick++; on = inwin(); } if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; }
++	// GSFREE=log file: count from the first GSTICK on, vector or no vector, and
++	// a line for each: tick, clocks, code misses, data misses, slow, writes since the last
++	const char *fr = std::getenv("GSFREE"); FILE *ff = nullptr; u64 t0 = 0; u64 tot[4] = {};
++	void freetick(u64 now) {
++		if (!ff) { ff = std::fopen(fr, "w"); prof = true; tick = -1; std::memset(h, 0, sizeof(gsc_rec) << 24); }
++		else std::fprintf(ff, "%d %llu %llu %llu %llu %llu\n", tick, (unsigned long long)(now - t0), (unsigned long long)tot[0], (unsigned long long)tot[1], (unsigned long long)tot[2], (unsigned long long)tot[3]);
++		std::fflush(ff); t0 = now; for (auto &x : tot) x = 0;
++	}
++	~gsc_t() { if (ff) { dump(); std::fclose(ff); } }
++	void op(u32 a, u64 now) { if (fr && a == tickpc) freetick(now); if (prof && ta && a == tickpc) { tick++; on = inwin(); } if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; }
 +	void dump() {
 +		FILE *f = std::fopen(out, "wb"); if (!f) return;
 +		for (u32 i = 0; i < (1 << 24); i++) if (h[i].ops) { std::fwrite(&i, 4, 1, f); std::fwrite(&h[i], sizeof(gsc_rec), 1, f); }
@@ -70,7 +80,7 @@
 +	}
 +} gsc;
 +}
-+
+ 
  unsigned g65816_device::g65816i_read_8_normal(unsigned address)
  {
  	address = ADDRESS_65816(address);
@@ -79,7 +89,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -247,6 +315,7 @@
+@@ -247,6 +324,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -87,7 +97,7 @@
  	return g65816_read_8_immediate(address);
  }
  
-@@ -254,6 +323,7 @@
+@@ -254,6 +332,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -95,7 +105,7 @@
  	return g65816_read_8_opcode(address);
  }
  
-@@ -270,6 +340,7 @@
+@@ -270,6 +349,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}
@@ -103,7 +113,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -286,6 +357,7 @@
+@@ -286,6 +366,7 @@
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -111,7 +121,7 @@
  	g65816_write_8(address, MAKE_UINT_8(value));
  }
  
-@@ -302,6 +374,7 @@
+@@ -302,6 +383,7 @@
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}

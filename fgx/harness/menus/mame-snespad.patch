@@ -1,0 +1,41 @@
+--- a/src/devices/bus/a2bus/snesmax.cpp
++++ b/src/devices/bus/a2bus/snesmax.cpp
+@@ -5,7 +5,22 @@
+ 
+ #include "bus/snes_ctrl/ctrl.h"
+ 
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++
+ namespace {
++// scratch: SNESPAD=file of lines "seconds hexmask seconds-held": pad 1's buttons, B in bit 15 as a driver reads them
++struct pad_script { double at, len; unsigned m; };
++static unsigned scripted(double now)
++{
++	static std::vector<pad_script> v; static bool read = false;
++	if (!read) { read = true; if (const char *n = std::getenv("SNESPAD")) if (FILE *f = std::fopen(n, "r")) { pad_script s; while (std::fscanf(f, "%lf %x %lf", &s.at, &s.m, &s.len) == 3) v.push_back(s); std::fclose(f); } }
++	unsigned m = 0; for (auto const &s : v) if (now >= s.at && now < s.at + s.len) m |= s.m;
++	return m;
++}
++static unsigned g_shift;
+ 
+ class a2bus_snes_max_device : public device_t, public device_a2bus_card_interface
+ {
+@@ -25,11 +40,15 @@
+ 
+ 	virtual u8 read_c0nx(u8 offset) override
+ 	{
++		if (std::getenv("SNESPAD")) return (BIT(g_shift, 15) ? 0x00 : 0x80) | 0x7f;
+ 		return m_data;
+ 	}
+ 
+ 	virtual void write_c0nx(u8 offset, u8 data) override
+ 	{
++		if (BIT(offset, 0)) g_shift <<= 1; else { static unsigned was = 0; static double last = 0, gap = 0; const double t = machine().time().as_double(); g_shift = scripted(t);
++			if (t - last > gap && last > 0) { gap = t - last; std::fprintf(stderr, "snespad: %.2f longest wait between reads %.3f\n", t, gap); } last = t;
++			if (g_shift != was) std::fprintf(stderr, "snespad: %.2f now %04x\n", t, g_shift); was = g_shift; }
+ 		if (BIT(offset, 0))
+ 		{
+ 			m_data =
