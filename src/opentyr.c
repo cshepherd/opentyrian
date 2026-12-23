@@ -30,6 +30,9 @@
 #include "helptext.h"
 #include "joystick.h"
 #include "jukebox.h"
+#if defined(__FGX__) || defined(TYR_TRACE)
+#define NO_JUKEBOX  // no sound on FGX yet, and no room; the trace build's menus are its
+#endif
 #include "keyboard.h"
 #include "logging.h"
 #include "loudness.h"
@@ -150,7 +153,9 @@ void setupMenu(void)
 			{
 				{ MENU_ITEM_GRAPHICS, "Graphics...", "Change the graphics settings." },
 				{ MENU_ITEM_SOUND, "Sound...", "Change the sound settings." },
+#ifndef NO_JUKEBOX
 				{ MENU_ITEM_JUKEBOX, "Jukebox", "Listen to the music of Tyrian." },
+#endif
 				// { MENU_ITEM_DESTRUCT, "Destruct", "Play a bonus mini-game." },
 				{ MENU_ITEM_DONE, "Done", "Return to the main menu." },
 				{ -1 }
@@ -183,7 +188,9 @@ void setupMenu(void)
 			.items = {
 				{ MENU_ITEM_GRAPHICS, "Graphics...", "Change the graphics settings." },
 				{ MENU_ITEM_SOUND, "Sound...", "Change the sound settings." },
+#ifndef NO_JUKEBOX
 				{ MENU_ITEM_JUKEBOX, "Jukebox", "Listen to the music of Tyrian." },
+#endif
 				// { MENU_ITEM_DESTRUCT, "Destruct", "Play a bonus mini-game." },
 				{ MENU_ITEM_DONE, "Done", "Return to the main menu." },
 				{ -1 }
@@ -580,6 +587,7 @@ void setupMenu(void)
 					selectedMenuItemIndexes[currentMenu] = 0;
 					break;
 				}
+#ifndef NO_JUKEBOX
 				case MENU_ITEM_JUKEBOX:
 				{
 					JE_playSampleNum(S_SELECT);
@@ -591,6 +599,7 @@ void setupMenu(void)
 					restart = true;
 					break;
 				}
+#endif
 				case MENU_ITEM_DESTRUCT:
 				{
 					JE_playSampleNum(S_SELECT);

@@ -120,6 +120,7 @@ void set_colors(SDL_Color color, unsigned int first_color, unsigned int last_col
 	}
 }
 
+#if !(defined(__FGX__) && defined(TYR_CARD))
 void init_step_fade_palette(int diff[256][3], Palette colors, unsigned int first_color, unsigned int last_color)
 {
 	for (unsigned int i = first_color; i <= last_color; i++)
@@ -129,7 +130,9 @@ void init_step_fade_palette(int diff[256][3], Palette colors, unsigned int first
 		diff[i][2] = (int)colors[i].b - palette[i].b;
 	}
 }
+#endif
 
+#if !(defined(__FGX__) && defined(TYR_CARD))
 void init_step_fade_solid(int diff[256][3], SDL_Color color, unsigned int first_color, unsigned int last_color)
 {
 	for (unsigned int i = first_color; i <= last_color; i++)
@@ -139,7 +142,9 @@ void init_step_fade_solid(int diff[256][3], SDL_Color color, unsigned int first_
 		diff[i][2] = (int)color.b - palette[i].b;
 	}
 }
+#endif
 
+#if !(defined(__FGX__) && defined(TYR_CARD))
 void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, unsigned int last_color)
 {
 	TRACE(trace_ev("PAL step %u %u", first_color, last_color));
@@ -161,6 +166,7 @@ void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, un
 		yuv_palette[i] = rgb_to_yuv(palette[i].r, palette[i].g, palette[i].b);
 	}
 }
+#endif
 
 #if defined(__FGX__) && defined(TYR_CARD)
 /* The card's colours alone change, in as many steps as elsewhere. */

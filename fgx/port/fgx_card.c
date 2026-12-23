@@ -1806,9 +1806,18 @@ static void console_palette(void)
 
 void fgx_card_close(void)
 {
+	unsigned n;
+
 	if (!on)
 		return;
 	on = false;
+	/* Nothing is shown, from the card's next frame on, before the colours
+	 * are no longer the picture's. */
+	io_reg(CR_SCROLLS + 8, 0);
+	for (n = 0; n < 20000 && (io_rd(14) & 4); n++)
+		;
+	for (n = 0; n < 20000 && !(io_rd(14) & 4); n++)
+		;
 	console_palette();
 	io_reg(0x010A, 8);
 	io_wr(0, 0x8F);

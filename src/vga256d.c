@@ -18,7 +18,7 @@
  */
 #include "trace.h"
 #include "vga256d.h"
-#if defined(__FGX__) && defined(TYR_CARD)
+#ifdef __FGX__
 #include "fgx_card.h"
 #endif
 

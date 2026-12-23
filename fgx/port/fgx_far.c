@@ -26,7 +26,6 @@ JE_byte (*fgx_mapBuf_p)[15 * 600];
 JE_byte (*fgx_picbuf_p)[320 * 200];
 
 void fgx_far_init_game_menu(void);
-void fgx_far_init_starlib(void);
 
 #define BANK_ROOM 0xFFF0UL     /* what one bank-aligned block offers */
 #define MAX_BANKS 16
@@ -118,7 +117,6 @@ void fgx_far_init(void)
 	palettes       = fgx_far_alloc(23 * sizeof(Palette));               /* 23552 */
 	fgx_far_init_game_menu();                                           /* 13352 */
 	sprite_table_p = fgx_far_alloc(sizeof(sprite_table));               /* 12112 */
-	fgx_far_init_starlib();                                             /* 10000 */
 	helpTxt        = fgx_far_alloc(HELPTEXT_HELPTXT_COUNT * sizeof *helpTxt);
 	fgx_mapBuf_p   = fgx_far_alloc(sizeof(*fgx_mapBuf_p));
 	shipInfo       = fgx_far_alloc(HELPTEXT_SHIPINFO_COUNT * sizeof *shipInfo);
