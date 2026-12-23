@@ -117,7 +117,7 @@ bool fgxc_wide;                    /* not static: the assembly names it */
 /* n bytes from p to the register file from index, up to 64 at a time with
  * interrupts off (the console's driver uses the index too).  Eight at a time
  * from the data bank, then what is left: the table, a thousand bytes a tick,
- * is most of what goes.  _fcc_fpr0: p; 1: the index, eights; 2: the rest. */
+ * is most of what goes, and has a loop of its own.  _fcc_fpr0: p; 1: the index, eights; 2: the rest. */
 static void io_regs(int index, const Uint8 *p, unsigned n)
 {
 	if (n == 0)
@@ -132,9 +132,21 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	    "LDA __asm_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BNE *+5", "BRL @fc_e",
 	    "LDA fgxc_wide", "AND #$00FF", "STA _fcc_fpr2+2",
 	    "PHB", "SEP #$20", "MX %10", "LDA _fcc_fpr0+2", "PHA", "PLB", "REP #$20", "MX %00",
-	    "LDA _fcc_fpr2+2", "BEQ @fc_o",
-	    /* the wide port */
-	    "@fw_o", "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA _fcc_fpr2+2", "BNE *+5", "BRL @fc_o",
+	    /* the wide port: 64 bytes at a time with D the card's page of I/O */
+	    "@fx_o", "LDA _fcc_fpr1+2", "SEC", "SBC #8", "BCC @fw_o", "STA _fcc_fpr1+2",
+	    "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "ORA #$40", "STAL $E0C0BC",
+	    "REP #$20", "MX %00",
+	    "PHD", "LDA #$C000", "TCD", "LDY #4",
+	    "@fx_r",
+	    "LDA |$0000,X", "STA $BC", "LDA |$0002,X", "STA $BC", "LDA |$0004,X", "STA $BC", "LDA |$0006,X", "STA $BC",
+	    "LDA |$0008,X", "STA $BC", "LDA |$000A,X", "STA $BC", "LDA |$000C,X", "STA $BC", "LDA |$000E,X", "STA $BC",
+	    "TXA", "CLC", "ADC #16", "TAX", "DEY", "BNE @fx_r",
+	    "PLD", "SEP #$20", "MX %10", "STAL $E0C0B7",
+	    "PLP", "MX %00",
+	    "LDA _fcc_fpr1", "CLC", "ADC #64", "STA _fcc_fpr1", "BRL @fx_o",
+	    "@fw_o", "LDA _fcc_fpr1+2", "BNE *+5", "BRL @fc_b", "PHP", "SEI", "SEP #$20", "MX %10",
 	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "ORA #$40", "STAL $E0C0BC",
 	    "REP #$20", "MX %00",
 	    "LDY #8",
@@ -146,7 +158,7 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	    "@fw_p", "SEP #$20", "MX %10", "STAL $E0C0B7",   /* and it is shut */
 	    "PLP", "MX %00",
 	    "LDA _fcc_fpr1", "CLC", "ADC #64", "STA _fcc_fpr1",
-	    "LDA _fcc_fpr1+2", "BNE @fw_o", "BEQ @fc_b",
+	    "BRL @fw_o",
 	    "@fc_o", "PHP", "SEI", "SEP #$20", "MX %10",
 	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "STAL $E0C0BC",
 	    "LDY #8",
@@ -726,6 +738,7 @@ static void prefetch(void)
 #define OP_BLACK  4
 #define OP_SHADED 5                /* hv with a black edge all round */
 #define OP_RECT   6
+#define OP_BAR    7
 
 static Uint8 op_pixel(unsigned op, unsigned hue, int value, unsigned c)
 {
@@ -966,12 +979,58 @@ bool fgx_card_text(SDL_Surface *surface, int x, int y, const char *s, unsigned h
 	return true;
 }
 
+/* A rectangle of one colour (OP_RECT) or a bar (OP_BAR) as sprites: one to 16
+ * pixels, or to 64 where it is that wide (or 0x100 says so), which is four
+ * tiles to an entry.  The warning that the armor is low is 33 of 16, every
+ * tick; a boss's two bars were 24. */
+static void rect_sprites(int x0, int y0, int rw, int rh, int color, unsigned op)
+{
+	const int w = rw >= 64 ? 64 : rw < 16 || (op & 0x100) ? rw : 16, h = rh < 16 ? rh : 16;
+	const unsigned n = (w + 15) >> 4;
+	unsigned k1, k2, k, t;
+	int x, y, ax, ay;
+
+	op &= 0xFF;
+	if (color == 0)
+		color = BLACK;
+	k1 = 0x8000 | (op << 12) | color;
+	k2 = (w << 8) | h;
+	k = (color * 3 + w * 16 + h) & (NKEY - 1);
+	while (st->key1[k] != 0 && (st->key1[k] != k1 || st->key2[k] != k2))
+		k = (k + 1) & (NKEY - 1);
+	if (st->key1[k] == 0)
+	{
+		t = alloc_tiles(n);
+		if (t == 0)
+			return;
+		memset(card_buf, 0, n << 8);
+		for (x = 0; x < (int)n; x++)
+			for (y = 0; y < h; y++)
+				memset(card_buf + (x << 8) + y * 16,
+				    op == OP_RECT ? color : y == 0 ? color + 1 : y == h - 1 ? color - 1 : color,
+				    w - x * 16 < 16 ? w - x * 16 : 16);
+		upload(t, n);
+		t = KEEP(t);
+		st->key1[k] = k1;
+		st->key2[k] = k2;
+		st->key_tile[k] = t;
+	}
+	t = st->key_tile[k];
+	/* the last of a row or column is moved back to end with the rectangle */
+	for (y = 0; y < rh; y += 16)
+	{
+		ay = y + h > rh ? rh - h : y;
+		for (x = 0; x < rw; x += (int)(n << 4))
+		{
+			ax = x + w > rw ? rw - w : x;
+			add(x0 + ax, y0 + ay, t, n, 1, FGX_COVER);
+		}
+	}
+}
+
 /* SDL_FillRect.  True: it is on the card (or of no use there) and is done. */
 bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color)
 {
-	int x, y, w, h, ax, ay;
-	unsigned k1, k2, k, t;
-
 	if (!on || st == NULL)
 		return false;
 	if (fgxp_tracking)
@@ -997,41 +1056,17 @@ bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color)
 		return false;
 	if (rect == NULL || rect->w == 0 || rect->h == 0)
 		return true;                 /* nothing is under the backgrounds */
-	w = rect->w < 16 ? rect->w : 16;
-	h = rect->h < 16 ? rect->h : 16;
-	color &= 0xFF;
-	if (color == 0)
-		color = BLACK;
-	k1 = 0x8000 | (OP_RECT << 12) | color;
-	k2 = (w << 8) | h;
-	k = (color * 3 + w * 16 + h) & (NKEY - 1);
-	while (st->key1[k] != 0 && (st->key1[k] != k1 || st->key2[k] != k2))
-		k = (k + 1) & (NKEY - 1);
-	if (st->key1[k] == 0)
-	{
-		t = alloc_tiles(1);
-		if (t == 0)
-			return true;
-		memset(card_buf, 0, 256);
-		for (y = 0; y < h; y++)
-			memset(card_buf + y * 16, color, w);
-		upload(t, 1);
-		t = KEEP(t);
-		st->key1[k] = k1;
-		st->key2[k] = k2;
-		st->key_tile[k] = t;
-	}
-	t = st->key_tile[k];
-	/* the last of a row or column is moved back to end with the rectangle */
-	for (y = 0; y < (int)rect->h; y += 16)
-	{
-		ay = y + h > (int)rect->h ? (int)rect->h - h : y;
-		for (x = 0; x < (int)rect->w; x += 16)
-		{
-			ax = x + w > (int)rect->w ? (int)rect->w - w : x;
-			add(rect->x + ax, rect->y + ay, t, 1, 1, FGX_COVER);
-		}
-	}
+	rect_sprites(rect->x, rect->y, (int)rect->w, (int)rect->h, color & 0xFF, OP_RECT);
+	return true;
+}
+
+/* tyrian2.c's JE_barX, the bars of a boss: a line of col + 1, col, and a line
+ * of col - 1.  In 16s, or whole. */
+bool fgx_card_bar(SDL_Surface *surface, int x, int y, int w, int h, int col, bool whole)
+{
+	if (!on || st == NULL || fgxp_tracking || !st->playing || surface != game_screen || h > 16)
+		return false;
+	rect_sprites(x, y, w, h, col, whole ? OP_BAR | 0x100 : OP_BAR);
 	return true;
 }
 

@@ -27,6 +27,7 @@ void fgx_card_full(unsigned n);
 void fgx_card_record(void);
 bool fgx_card_text(SDL_Surface *surface, int x, int y, const char *s, unsigned hue, int value);
 bool fgx_card_fill(SDL_Surface *surface, const SDL_Rect *rect, int color);
+bool fgx_card_bar(SDL_Surface *surface, int x, int y, int w, int h, int col, bool whole);
 void fgx_card_dirty(SDL_Surface *surface, int x, int y, int w, int h);
 void fgx_card_gauge(SDL_Surface *surface, int x, int y, int w, int h);
 void fgx_card_showvga(void);

@@ -168,6 +168,10 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 #endif
 	int bright = 0;
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (fgx_card_replay(screen, x, y, s, 0x8000U | (colorbank << 8) | (brightness & 0xFF)))
+		return;
+#endif
 	for (int i = 0; s[i] != '\0'; ++i)
 	{
 		int sprite_id = fontMap[(unsigned char)s[i]];
@@ -195,6 +199,9 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 			break;
 		}
 	}
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_record();
+#endif
 }
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)

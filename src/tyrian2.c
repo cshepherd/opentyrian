@@ -6771,6 +6771,10 @@ void JE_whoa(void)
 
 static void JE_barX(JE_word x1, JE_word y1, JE_word x2, JE_word y2, JE_byte col)
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (fgx_card_bar(VGAScreen, x1, y1, x2 - x1 + 1, y2 - y1 + 1, col, col == 115))
+		return;
+#endif
 	fill_rectangle_xy(VGAScreen, x1, y1,     x2, y1,     col + 1);
 	fill_rectangle_xy(VGAScreen, x1, y1 + 1, x2, y2 - 1, col    );
 	fill_rectangle_xy(VGAScreen, x1, y2,     x2, y2,     col - 1);
