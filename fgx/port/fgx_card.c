@@ -90,22 +90,22 @@ void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 #define CT_CELLS   5
 #define CT_TILES2  6
 
-extern char *__asm_p0;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0;
+extern int fgxd_w0, fgxd_w1, fgxd_w2;
 
 static int io_rd(int port)
 {
-	__asm_w0 = port;
-	__asm_w1 = 0;
-	__asm("LDX __asm_w0", "SEP #$20", "LDAL $E0C0B0,X", "STA __asm_w1", "REP #$20");
-	return __asm_w1;
+	fgxd_w0 = port;
+	fgxd_w1 = 0;
+	__asm("LDX fgxd_w0", "SEP #$20", "LDAL $E0C0B0,X", "STA fgxd_w1", "REP #$20");
+	return fgxd_w1;
 }
 
 static void io_wr(int port, int v)
 {
-	__asm_w0 = port;
-	__asm_w1 = v;
-	__asm("LDX __asm_w0", "SEP #$20", "LDA __asm_w1", "STAL $E0C0B0,X", "REP #$20");
+	fgxd_w0 = port;
+	fgxd_w1 = v;
+	__asm("LDX fgxd_w0", "SEP #$20", "LDA fgxd_w1", "STAL $E0C0B0,X", "REP #$20");
 }
 
 /* The card has the wide port (feature bit 15, GS_EXTENSIONS.md): index bit 14
@@ -122,14 +122,14 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 {
 	if (n == 0)
 		return;
-	__asm_p0 = (char *)p;
-	__asm_w0 = index;
-	__asm_w1 = n;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDA __asm_w0", "STA _fcc_fpr1",
-	    "LDA __asm_w1", "AND #7", "STA _fcc_fpr2",
+	fgxd_p0 = (char *)p;
+	fgxd_w0 = index;
+	fgxd_w1 = n;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fgxd_w0", "STA _fcc_fpr1",
+	    "LDA fgxd_w1", "AND #7", "STA _fcc_fpr2",
 	    "LDX _fcc_fpr0",
-	    "LDA __asm_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BNE *+5", "BRL @fc_e",
+	    "LDA fgxd_w1", "LSR", "LSR", "LSR", "STA _fcc_fpr1+2", "BNE *+5", "BRL @fc_e",
 	    "LDA fgxc_wide", "AND #$00FF", "STA _fcc_fpr2+2",
 	    "PHB", "SEP #$20", "MX %10", "LDA _fcc_fpr0+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "LDA _fcc_fpr2+2", "BNE *+5", "BRL @fc_o",
@@ -175,7 +175,7 @@ static void io_regs(int index, const Uint8 *p, unsigned n)
 	    "@fc_b", "PLB",
 	    "@fc_e", "LDY _fcc_fpr2", "BEQ @fc_x",
 	    /* the index of the rest: from the start, less what is left */
-	    "LDA __asm_w0", "CLC", "ADC __asm_w1", "SEC", "SBC _fcc_fpr2", "STA _fcc_fpr1",
+	    "LDA fgxd_w0", "CLC", "ADC fgxd_w1", "SEC", "SBC _fcc_fpr2", "STA _fcc_fpr1",
 	    "STX _fcc_fpr0", "LDY #0",
 	    "PHP", "SEI", "SEP #$20", "MX %10",
 	    "LDA _fcc_fpr1", "STAL $E0C0B7", "LDA _fcc_fpr1+1", "STAL $E0C0BC",
@@ -194,12 +194,12 @@ static void io_reg(int index, int v)
 
 static int io_get(int index)
 {
-	__asm_w0 = index;
-	__asm_w1 = 0;
+	fgxd_w0 = index;
+	fgxd_w1 = 0;
 	__asm("PHP", "SEI", "SEP #$20",
-	    "LDA __asm_w0", "STAL $E0C0B7", "LDA __asm_w0+1", "STAL $E0C0BC",
-	    "LDAL $E0C0BD", "STA __asm_w1", "PLP", "MX %00");
-	return __asm_w1;
+	    "LDA fgxd_w0", "STAL $E0C0B7", "LDA fgxd_w0+1", "STAL $E0C0BC",
+	    "LDAL $E0C0BD", "STA fgxd_w1", "PLP", "MX %00");
+	return fgxd_w1;
 }
 
 /* n bytes from p to the stream's target at `at'. */
@@ -208,12 +208,58 @@ static void io_stream(long at, const Uint8 *p, unsigned n)
 	io_wr(3, (int)at & 0xFF);
 	io_wr(4, (int)(at >> 8) & 0xFF);
 	io_wr(6, (int)(at >> 16) & 0x0F);
-	__asm_p0 = (char *)p;
-	__asm_w1 = n;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	fgxd_p0 = (char *)p;
+	fgxd_w1 = n;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 	    "SEP #$20", "LDY #0",
 	    "@fc_s", "LDA [_fcc_fpr0],Y", "STAL $E0C0B2", "INY",
-	    "CPY __asm_w1", "BCC @fc_s", "REP #$20");
+	    "CPY fgxd_w1", "BCC @fc_s", "REP #$20");
+}
+
+/* n of the table's entries from p to the card's, and zeros after them for
+ * `hide' more.  The stack pointer walks up the table and the direct page is the
+ * card's I/O, so two bytes are PLA / STA $BC, 9 clocks, for the 12 of io_regs.
+ * With interrupts off, 64 bytes at a time as there: what one pushed here
+ * would land on entries fgx_card_again() may want.  The wide port only. */
+static void io_table(const Uint8 *p, unsigned n, unsigned hide)
+{
+	fgxd_p0 = (char *)p - 1;
+	fgxd_w0 = CR_TABLE;
+	fgxd_w1 = n;
+	fgxd_w2 = hide;
+	/* _fcc_fpr0: this turn's entries.  Two to a loop, and an odd one enters
+	 * it half way; the carry says which, and nothing up to there changes it. */
+	__asm("@tb_o", "LDA fgxd_w1", "BNE *+5", "BRL @tb_z",
+	    "CMP #8", "BCC *+5", "LDA #8", "STA _fcc_fpr0",
+	    "LDA fgxd_w1", "SEC", "SBC _fcc_fpr0", "STA fgxd_w1",
+	    "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA fgxd_w0", "STAL $E0C0B7", "LDA fgxd_w0+1", "ORA #$40", "STAL $E0C0BC",
+	    "REP #$20", "MX %00",
+	    "LDA fgxd_w0", "CLC", "ADC #64", "STA fgxd_w0",
+	    "LDA _fcc_fpr0", "INC", "LSR", "TAY",
+	    "PHD", "TSX", "LDA fgxd_p0", "TCS ; fccstk away", "LDA #$C000", "TCD",
+	    "BCC @tb_h",
+	    "@tb_l", "PLA", "STA $BC", "PLA", "STA $BC", "PLA", "STA $BC", "PLA", "STA $BC",
+	    "@tb_h", "PLA", "STA $BC", "PLA", "STA $BC", "PLA", "STA $BC", "PLA", "STA $BC",
+	    "DEY", "BNE @tb_l",
+	    "TSC", "TXS ; fccstk back", "PLD", "STA fgxd_p0",
+	    "SEP #$20", "MX %10", "STAL $E0C0B7",    /* the wide port is shut */
+	    "PLP", "MX %00", "BRL @tb_o",
+	    /* the index goes on from where the last turn, a short one, ended */
+	    "@tb_z", "LDA fgxd_w2", "BNE *+5", "BRL @tb_x",
+	    "LDA fgxc_n", "ASL", "ASL", "ASL", "CLC", "ADC #$3000", "STA fgxd_w0",
+	    "@tb_n", "LDA fgxd_w2", "CMP #8", "BCC *+5", "LDA #8", "TAY",
+	    "STA _fcc_fpr0", "LDA fgxd_w2", "SEC", "SBC _fcc_fpr0", "STA fgxd_w2",
+	    "PHP", "SEI", "SEP #$20", "MX %10",
+	    "LDA fgxd_w0", "STAL $E0C0B7", "LDA fgxd_w0+1", "ORA #$40", "STAL $E0C0BC",
+	    "REP #$20", "MX %00",
+	    "PHD", "LDA #$C000", "TCD",
+	    "@tb_y", "STZ $BC", "STZ $BC", "STZ $BC", "STZ $BC", "DEY", "BNE @tb_y",
+	    "PLD", "SEP #$20", "MX %10", "STAL $E0C0B7",
+	    "PLP", "MX %00",
+	    "LDA fgxd_w0", "CLC", "ADC #64", "STA fgxd_w0",
+	    "LDA fgxd_w2", "BEQ @tb_x", "BRL @tb_n",
+	    "@tb_x");
 }
 
 static int card_present(void)
@@ -247,9 +293,10 @@ char *fc_pa, *fc_pb;
 static Uint8 *card_buf;           /* 4 KB, and the table: off the data bank */
 /* The table as it is sent: entry k (k = 0 in front) at tbl + 8 * (MAXDESC -
  * n + k), so the tick's n draws, the last at the front, go one after another
- * from the end of the first half backwards; the second half stays zero, and
- * sent after them hides what was shown before. */
+ * from the end backwards.  In bank 0 (fgx_card.h). */
 static Uint8 *tbl;
+char *fgx_card_room;
+static int *star;                  /* fgx_card_stars */
 static unsigned shown;
 static unsigned next_tile = 1;    /* 0 is the card's empty tile */
 static unsigned next_tile2 = 2049; /* 2048 is empty too */
@@ -260,8 +307,9 @@ static bool pal_dirty;
 #define NSHEET 16
 static struct sheet { const Uint8 *data; Uint16 *tile; unsigned count; } *sheet;
 static int last_entry;             /* fgxc_data's entry */
-Uint16 fgxc_sheet_lo[NSHEET];    /* the low words of sheet[].data */
+Uint16 fgxc_sheet_lo[NSHEET + 1];  /* the low words of sheet[].data, and what is looked for */
 #define NKEY 512                   /* glyph tiles, by what was drawn */
+#define NMEMO 64
 #define NRECT 8
 #define NTEXT 4
 #define TEXT_LEN 24
@@ -273,12 +321,13 @@ static struct state
 	const Uint8 *pending[NSHEET];     /* loaded but not yet looked at */
 	Uint16 *shapes[SPRITE_TABLES_MAX];
 	Uint16 key1[NKEY], key2[NKEY], key_tile[NKEY];
+	struct memo { Uint16 k1, k2, tile, size; } memo[NMEMO];   /* shape()'s last finds */
 	unsigned off[3];                 /* each layer's map row, as an offset */
 	int row[3];                      /*   and as a number */
 	Uint8 places[13];                /* $0158-$0164 */
 	Uint8 layers, layers_sent;
 	Uint8 seen, expect;              /* layers drawn this tick, last tick */
-	bool playing, hud_all, fresh, pal_new, in_gauge;
+	bool playing, hud_all, fresh, pal_new, in_gauge, any_pending;
 	bool page_full;                  /* the page is a whole picture */
 	Uint16 pal[256];                 /* 0RGB */
 	Uint8 value[16];
@@ -293,7 +342,7 @@ static struct state
 } *st;
 #define pend st->pending
 #define shape_tile st->shapes
-int fgxc_show = 0x8000;            /* the tile word's show and depth bits */
+int fgxc_show;                     /* the tile word's show and depth bits */
 #define SHOW     0x8000
 #define BEHIND_B 0x1800
 #define BEHIND_A 0x1000
@@ -324,6 +373,7 @@ static void forget_all(void)
 		if (shape_tile[i])
 			memset(shape_tile[i], 0, SPRITES_PER_TABLE_MAX * sizeof(Uint16));
 	memset(st->key1, 0, sizeof(st->key1));
+	memset(st->memo, 0, sizeof(st->memo));
 	forget_text();
 	next_tile = 1;
 	next_tile2 = 2049;
@@ -403,6 +453,7 @@ void fgx_card_sheet_loaded(const Uint8 *data)
 			pend[i] = data;
 			break;
 		}
+	st->any_pending = true;
 	pf_sheet = 0;
 	pf_index = 1;
 }
@@ -424,52 +475,54 @@ void fgx_card_shapes_loaded(unsigned table)
 		return;
 	fgx_page_forget();
 	memset(st->key1, 0, sizeof(st->key1));
+	memset(st->memo, 0, sizeof(st->memo));
 	forget_text();
 	if (table < SPRITE_TABLES_MAX && shape_tile[table])
 		memset(shape_tile[table], 0, SPRITES_PER_TABLE_MAX * sizeof(Uint16));
 }
 
 /* The sheet's entry, made the first time it is drawn from; -1 if none. */
-static int sheet_entry(Sprite2_array s)
+static int sheet_entry(const Uint8 *data)
 {
 	unsigned i, free_i = NSHEET;
 
-	if (s.data == last_data)
+	if (data == last_data)
 		return last_entry;
-	__asm_w0 = (int)(unsigned long)s.data;
-	__asm("LDX #30", "LDA __asm_w0",
-	    "@se_l", "CMP fgxc_sheet_lo,X", "BEQ @se_f", "DEX", "DEX", "BPL @se_l",
-	    "@se_f", "STX __asm_w0");
-	if (__asm_w0 >= 0)
+	fgxd_w0 = (int)(unsigned long)data;
+	/* From the first, where they are, and the last is always it. */
+	__asm("LDX #$FFFE", "LDA fgxd_w0", "STA fgxc_sheet_lo+32",
+	    "@se_l", "INX", "INX", "CMP fgxc_sheet_lo,X", "BNE @se_l",
+	    "STX fgxd_w0");
+	if (fgxd_w0 < 2 * NSHEET)
 	{
-		i = (unsigned)__asm_w0 >> 1;
-		if (sheet[i].data == s.data)
+		i = (unsigned)fgxd_w0 >> 1;
+		if (sheet[i].data == data)
 		{
-			last_data = s.data;
+			last_data = data;
 			last_entry = i;
 			return i;
 		}
 	}
 	for (i = 0; i < NSHEET; i++)
 	{
-		if (sheet[i].data == s.data)
+		if (sheet[i].data == data)
 		{
-			last_data = s.data;
+			last_data = data;
 			last_entry = i;
 			return i;
 		}
 		if (sheet[i].data == NULL && free_i == NSHEET)
 			free_i = i;
 	}
-	if (free_i == NSHEET || s.data == NULL)
+	if (free_i == NSHEET || data == NULL)
 		return -1;
-	sheet[free_i].count = ((const Uint16 *)s.data)[0] / 2 + 1;   /* the offsets come first */
+	sheet[free_i].count = ((const Uint16 *)data)[0] / 2 + 1;   /* the offsets come first */
 	sheet[free_i].tile = calloc(sheet[free_i].count * 2, sizeof(Uint16));
 	if (sheet[free_i].tile == NULL)
 		return -1;
-	sheet[free_i].data = s.data;
-	fgxc_sheet_lo[free_i] = (Uint16)(unsigned long)s.data;
-	last_data = s.data;
+	sheet[free_i].data = data;
+	fgxc_sheet_lo[free_i] = (Uint16)(unsigned long)data;
+	last_data = data;
 	last_entry = free_i;
 	return free_i;
 }
@@ -482,12 +535,12 @@ static void decode1(const Uint8 *data, unsigned index)
 {
 	const Uint8 *p = data + ((const Uint16 *)data)[index - 1];
 
-	__asm_p0 = (char *)card_buf;
-	__asm_w0 = (unsigned)(unsigned long)p;
-	__asm_w1 = (unsigned)((unsigned long)p >> 16);
-	__asm("LDA __asm_p0", "STA _fcc_fpr1", "LDA __asm_p0+2", "STA _fcc_fpr1+2",
-	    "LDX __asm_w0", "LDY #0", "PHB",
-	    "SEP #$20", "MX %10", "LDA __asm_w1", "PHA", "PLB", "REP #$20", "MX %00",
+	fgxd_p0 = (char *)card_buf;
+	fgxd_w0 = (unsigned)(unsigned long)p;
+	fgxd_w1 = (unsigned)((unsigned long)p >> 16);
+	__asm("LDA fgxd_p0", "STA _fcc_fpr1", "LDA fgxd_p0+2", "STA _fcc_fpr1+2",
+	    "LDX fgxd_w0", "LDY #0", "PHB",
+	    "SEP #$20", "MX %10", "LDA fgxd_w1", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@d1_next", "LDA: $0000,X", "INX", "AND #$00FF", "CMP #$000F", "BEQ @d1_done",
 	    "STA _fcc_tmp_b", "AND #$000F", "STA _fcc_long_b_lo",
 	    "TYA", "CLC", "ADC _fcc_long_b_lo", "TAY", "CPY #240", "BCS @d1_done",
@@ -544,7 +597,7 @@ static void to_tiles(unsigned w, unsigned h)
 }
 
 /* The next entry down (tblp, the last one written), as four words: x, y,
- * tile | show, size | mode << 8.  tbl lies in one bank (fgx_card_init). */
+ * tile | show, size | mode << 8. */
 
 /* tile: as KEEP has it */
 static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mode)
@@ -569,7 +622,7 @@ static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mo
 
 Uint16 *fgx_card_sheet(Sprite2_array s, unsigned *slots)
 {
-	const int e = s.data == NULL ? -1 : sheet_entry(s);
+	const int e = s.data == NULL ? -1 : sheet_entry(s.data);
 
 	if (e < 0)
 		return NULL;
@@ -586,10 +639,10 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 
 	if (!on || index == 0)
 		return;
-	s.data = (Uint8 *)data;
-	s.size = 0;
 	if (!ON_CARD(surface))
 	{
+		s.data = (Uint8 *)data;
+		s.size = 0;
 		if (fgxp_listing && surface == VGAScreenSeg &&
 		    fgx_page_list(FGXP_SPRITE2, x, y, twobytwo ? 24 : 12, twobytwo ? 28 : 14, data, index, twobytwo))
 			return;
@@ -602,7 +655,7 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 	}
 	if (data != last_data)
 	{
-		int e = sheet_entry(s);
+		int e = sheet_entry(data);
 
 		if (e < 0)
 			return;
@@ -620,6 +673,8 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 			return;
 		if (twobytwo)
 		{
+			s.data = (Uint8 *)data;
+			s.size = 0;
 			memset(card_buf, 0, 1024);
 			decode2(s, index, 32, 0, 0);
 			decode2(s, index + 1, 32, 12, 0);
@@ -659,17 +714,26 @@ unsigned fgx_card_pflines;
 
 static void prefetch(void)
 {
-	long now = fgx_lclock(), start = now;
+	long now, start;
 	unsigned i;
-	Sprite2_array s;
 
+	/* Mostly there is nothing left to do.  With no time kept the next tick
+	 * that has something only starts the clock. */
+	if (!st->fresh && !st->any_pending &&
+	    ((hint_n == 0 && pf_sheet >= NSHEET) || next_tile + PF_RESERVE >= TILES))
+	{
+		tick_t0 = 0;
+		return;
+	}
+	now = start = fgx_lclock();
+	st->any_pending = false;
 	for (i = 0; i < NSHEET; i++)
 		if (pend[i] != NULL)
 		{
-			s.data = (Uint8 *)pend[i];
-			s.size = 0;
+			const Uint8 *const data = pend[i];
+
 			pend[i] = NULL;
-			sheet_entry(s);
+			sheet_entry(data);
 		}
 	last_data = NULL;          /* sheet_entry moved it; the fast path rereads */
 	in_prefetch = true;
@@ -710,8 +774,6 @@ static void prefetch(void)
 			sh->tile[pf_index * 2] = KEEP(2048);      /* nothing in it */
 		if (sh->tile[pf_index * 2] == 0)
 		{
-			s.data = (Uint8 *)sh->data;
-			s.size = 0;
 			t = alloc_tiles(1);
 			if (t == 0)
 				break;
@@ -793,11 +855,13 @@ static void decode_shape(const Sprite *sp, unsigned pitch, unsigned ox, unsigned
 /* A shape (sprite_table) up to 64x64, its pixels changed by `op', shown in
  * `mode'.  Plain ones are kept by table and index; the others by what they
  * were made of too. */
-static void shape(int x, int y, unsigned table, unsigned index, unsigned op, unsigned hue, int value, unsigned mode)
+static void shape_find(int x, int y, unsigned table, unsigned index, unsigned op, unsigned hue, int value, unsigned mode)
 {
 	const Sprite *sp;
-	unsigned w, h, t = 0, k = 0, k1 = 0, k2 = 0, edge = op == OP_SHADED;
+	unsigned w, h, t = 0, k = 0, edge = op == OP_SHADED;
+	const unsigned k1 = 0x8000 | (op << 12) | (table << 8) | index, k2 = (hue << 8) | (value & 0xFF);
 	Uint16 *kept = NULL;           /* the table's plain ones */
+	struct memo *m;
 
 	if (table >= SPRITE_TABLES_MAX || index >= sprite_table[table].count || !sprite_exists(table, index))
 		return;
@@ -821,8 +885,6 @@ static void shape(int x, int y, unsigned table, unsigned index, unsigned op, uns
 	}
 	else
 	{
-		k1 = 0x8000 | (op << 12) | (table << 8) | index;
-		k2 = (hue << 8) | (value & 0xFF);
 		k = (index * 5 + op * 64 + hue * 8 + value) & (NKEY - 1);
 		while (st->key1[k] != 0)
 		{
@@ -865,7 +927,44 @@ static void shape(int x, int y, unsigned table, unsigned index, unsigned op, uns
 			st->key_tile[k] = t;
 		}
 	}
+	m = &st->memo[(index + value + (hue << 2)) & (NMEMO - 1)];
+	m->k1 = k1;
+	m->k2 = k2;
+	m->tile = t & 0x7FF;
+	m->size = (w - 1) | ((h - 1) << 2) | (t & 0x8000 ? 0x10 : 0);
 	add(x - edge, y - edge, t, w, h, mode);
+}
+
+/* The same shapes are drawn tick after tick, a line of text a letter at a
+ * time, and shape_find() takes 1,000 clocks: so what it found is kept by what
+ * was asked, the arguments (x 6, y 8, table 10, index 12, op 14, hue 16, value
+ * 18, mode 20 past the frame) but for the place and the mode, and looked for
+ * here first.  fc_x, fc_y: k1, k2, then the place. */
+#define SA(n) #n "+_fgx_card_shape_FRAMESIZE,S"
+static void shape(int x, int y, unsigned table, unsigned index, unsigned op, unsigned hue, int value, unsigned mode)
+{
+	fgxd_p0 = (char *)st->memo;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+	    "STZ fgxd_w0",
+	    "LDA " SA(14), "ASL", "ASL", "ASL", "ASL", "ORA " SA(10), "XBA", "ORA " SA(12), "ORA #$8000", "STA fc_x",
+	    "LDA " SA(18), "AND #$00FF", "STA fc_y",
+	    "LDA " SA(16), "AND #$00FF", "XBA", "ORA fc_y", "STA fc_y",
+	    "LDA " SA(16), "ASL", "ASL", "CLC", "ADC " SA(12), "CLC", "ADC " SA(18), "AND #63", "ASL", "ASL", "ASL", "TAY",
+	    "LDA [_fcc_fpr0],Y", "CMP fc_x", "BNE @sk_no",
+	    "INY", "INY", "LDA [_fcc_fpr0],Y", "CMP fc_y", "BNE @sk_no",
+	    "LDA fgxc_n", "CMP #256", "BCS @sk_no",
+	    "INC fgxc_n", "INC fgxd_w0",
+	    "INY", "INY", "LDA [_fcc_fpr0],Y", "ORA fgxc_show", "STA fc_t",
+	    "INY", "INY", "LDA " SA(20), "AND #$00FF", "XBA", "ORA [_fcc_fpr0],Y", "STA fc_m",
+	    "LDY #0", "LDA " SA(14), "CMP #5", "BNE *+3", "DEY", "STY fc_x",   /* OP_SHADED: its edge */
+	    "LDA " SA(8), "CLC", "ADC #80", "CLC", "ADC fc_x", "TAY",
+	    "LDA " SA(6), "CLC", "ADC #136", "CLC", "ADC fc_x", "TAX",
+	    "TSC", "STA _fcc_fpr0", "LDA fgxc_p", "DEC", "TCS ; fccstk away",
+	    "LDA fc_m", "PHA", "LDA fc_t", "PHA", "PHY", "PHX",
+	    "TSC", "INC", "STA fgxc_p", "LDA _fcc_fpr0", "TCS ; fccstk back",
+	    "@sk_no");
+	if (fgxd_w0 == 0)
+		shape_find(x, y, table, index, op, hue, value, mode);
 }
 
 /* Does this draw go to the card?  Not the HUD's and the menus'. */
@@ -1120,24 +1219,24 @@ static void hud_rows(int x, int y, int w, int h, bool all)
 	char *old = (char *)st->sent + (unsigned)y * 320 + x;
 	long at = (long)(SCREEN_Y + y) * 640 + SCREEN_X + x;
 
-	__asm_p0 = p;
+	fgxd_p0 = p;
 	fc_pa = old;
 	fc_pb = (char *)at;
 	fc_x = h;
 	fc_y = 0;                          /* rows sent */
 	fc_t = all;
-	__asm_w1 = w;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	fgxd_w1 = w;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 	    "LDA fc_pa", "STA _fcc_fpr1", "LDA fc_pa+2", "STA _fcc_fpr1+2",
 	    "LDA fc_pb", "STA _fcc_fpr2", "LDA fc_pb+2", "STA _fcc_fpr2+2",
 	    "@hr_row", "SEP #$20", "MX %10", "LDY #0", "LDA fc_t", "BNE @hr_send",
 	    "@hr_cmp", "LDA [_fcc_fpr0],Y", "CMP [_fcc_fpr1],Y", "BNE @hr_send",
-	    "INY", "CPY __asm_w1", "BCC @hr_cmp", "BRA @hr_next",
+	    "INY", "CPY fgxd_w1", "BCC @hr_cmp", "BRA @hr_next",
 	    "@hr_send", "LDY #0",
 	    "LDA _fcc_fpr2", "STAL $E0C0B3", "LDA _fcc_fpr2+1", "STAL $E0C0B4",
 	    "LDA _fcc_fpr2+2", "STAL $E0C0B6",
 	    "@hr_px", "LDA [_fcc_fpr0],Y", "STA [_fcc_fpr1],Y", "STAL $E0C0B2",
-	    "INY", "CPY __asm_w1", "BCC @hr_px",
+	    "INY", "CPY fgxd_w1", "BCC @hr_px",
 	    "REP #$20", "MX %00", "INC fc_y", "SEP #$20", "MX %10",
 	    "@hr_next", "REP #$20", "MX %00",
 	    "LDA _fcc_fpr0", "CLC", "ADC #320", "STA _fcc_fpr0",
@@ -1251,8 +1350,8 @@ static void blit(int op, int dx, int dy, int w, int h, int sx, int sy, int key)
 	p[5] = sy;
 	card_buf[12] = key;
 	io_wr(6, 0x80);
-	__asm_p0 = (char *)card_buf;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	fgxd_p0 = (char *)card_buf;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 	    "SEP #$20", "MX %10", "LDY #0",
 	    "@bl_l", "LDA [_fcc_fpr0],Y", "STAL $E0C0B2", "INY", "CPY #13", "BCC @bl_l",
 	    "REP #$20", "MX %00");
@@ -1557,14 +1656,13 @@ void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes,
  * the state log: a move is then an addition, and a wrap 205 rows less, 64
  * columns more.  Ten bytes a star: row, rows a tick, x on the card (0: not in
  * the picture), tile | show, column.  False if it is not for this to do. */
-#define STAR_AT (MAXDESC * 16)
 static int star_move;
 bool fgxc_stars_kept;              /* the rows and columns are the truth */
 
 void fgx_card_stars_sync(void)
 {
 	int i;
-	const int *s = (const int *)(tbl + STAR_AT);
+	const int *s = star;
 
 	if (!fgxc_stars_kept)
 		return;
@@ -1575,7 +1673,7 @@ void fgx_card_stars_sync(void)
 bool fgx_card_stars(int move)
 {
 	int i, x;
-	int *s = (int *)(tbl + STAR_AT);
+	int *s = star;
 
 	if (!on || move < 0 || move > 90)
 		return false;
@@ -1595,30 +1693,29 @@ bool fgx_card_stars(int move)
 		star_move = move;
 		fgxc_stars_kept = true;
 	}
-	__asm_p0 = (char *)tbl;
-	/* _fcc_fpr0: the first star, an entry past the table's last.  X: the
-	 * star; Y: the next entry.  Always-taken conditional jumps for BRA: past
-	 * one, stack_check.py stops counting. */
-	__asm("LDA __asm_p0", "CLC", "ADC #4096", "STA _fcc_fpr0",
-	    "CLC", "ADC #990", "TAX",
-	    "LDA __asm_p0", "SEC", "SBC #8", "STA _fcc_fpr0+2",
-	    "LDA fgxc_p", "SEC", "SBC #8", "TAY",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	fgxd_p0 = (char *)star;
+	fgxd_w0 = (int)(unsigned)(unsigned long)tbl;
+	/* X: the star; _fcc_fpr0: the first; the stack pointer: the table (_fcc_fpr1
+	 * where it was; _fcc_fpr0+2 when it is full).  Always-taken conditional
+	 * jumps for BRA: past one, stack_check.py stops counting. */
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "CLC", "ADC #990", "TAX",
+	    "LDA fgxd_w0", "DEC", "STA _fcc_fpr0+2",
+	    "LDA fgxc_p", "DEC", "STA _fcc_fpr1+2",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "TSC", "STA _fcc_fpr1", "LDA _fcc_fpr1+2", "TCS ; fccstk away",
 	    "@cs_l",
 	    "LDA |$0000,X", "CLC", "ADC |$0002,X", "CMP #204", "BCS @cs_w", "STA |$0000,X",
 	    "@cs_c", "CMP #177", "BCS @cs_n",
-	    "ADC #79",                 /* + FIELD_Y - 1; carry is clear */
-	    "CPY _fcc_fpr0+2", "BEQ @cs_n",
-	    "STA |$0002,Y",
-	    "LDA |$0004,X", "BEQ @cs_n", "STA |$0000,Y",
-	    "LDA |$0006,X", "STA |$0004,Y",
-	    "LDA #0", "STA |$0006,Y",
-	    "TYA", "SEC", "SBC #8", "TAY",
+	    "ADC #79", "TAY",          /* + FIELD_Y - 1; carry is clear */
+	    "TSC", "CMP _fcc_fpr0+2", "BEQ @cs_n",
+	    "LDA |$0004,X", "BEQ @cs_n", "STA _fcc_fpr2",
+	    "PEA 0", "LDA |$0006,X", "PHA", "PHY", "PEI _fcc_fpr2",
 	    "@cs_n",
 	    "TXA", "SEC", "SBC #10", "TAX", "CPX _fcc_fpr0", "BCS @cs_l",
+	    "TSC", "INC", "TAY", "LDA _fcc_fpr1", "TCS ; fccstk back",
 	    "PLB",
-	    "TYA", "CLC", "ADC #8", "STA fgxc_p",
-	    "LDA __asm_p0", "CLC", "ADC #2048", "SEC", "SBC fgxc_p", "LSR", "LSR", "LSR", "STA fgxc_n",
+	    "STY fgxc_p",
+	    "LDA fgxd_w0", "CLC", "ADC #2048", "SEC", "SBC fgxc_p", "LSR", "LSR", "LSR", "STA fgxc_n",
 	    "BRL @cs_x",
 	    /* row 204 has columns 0 to 255 only */
 	    "@cs_w", "BNE @cs_w1",
@@ -1638,13 +1735,13 @@ void fgx_card_particles(int n)
 {
 	if (!on || n == 0)
 		return;
-	__asm_w1 = n * 2;
-	__asm_p0 = (char *)&superpixels[0];
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDA fgxc_p", "STA _fcc_fpr1", "LDA fgxc_p+2", "STA _fcc_fpr1+2",
+	fgxd_w1 = n * 2;
+	fgxd_p0 = (char *)&superpixels[0];
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+	    "TSC", "STA _fcc_fpr1", "LDA fgxc_p", "DEC", "TCS ; fccstk away",
 	    "LDX #0",
 	    "@cp_l",
-	    "CPX __asm_w1", "BCC *+5", "BRL @cp_out",
+	    "CPX fgxd_w1", "BCC *+5", "BRL @cp_out",
 	    "LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @cp_out",
 	    "LDA fgx_sp_draw,X", "INX", "INX",
 	    "ASL", "ASL", "STA fc_t", "ASL", "CLC", "ADC fc_t", "TAY",   /* * 12 */
@@ -1654,16 +1751,13 @@ void fgx_card_particles(int n)
 	    "ADC #79", "STA fc_y",
 	    "INY", "INY", "LDA [_fcc_fpr0],Y", "INC", "AND #$000F", "STA fc_t",
 	    "TYA", "CLC", "ADC #6", "TAY",
-	    "LDA [_fcc_fpr0],Y", "AND #$00F0", "ORA fc_t", "ORA #$0700", "ORA fgxc_show", "STA fc_t",
-	    "LDA _fcc_fpr1", "SEC", "SBC #8", "STA _fcc_fpr1",
-	    "LDA fc_x", "STA [_fcc_fpr1]",
-	    "LDY #2", "LDA fc_y", "STA [_fcc_fpr1],Y",
-	    "INY", "INY", "LDA fc_t", "STA [_fcc_fpr1],Y",
-	    "INY", "INY", "LDA #$0200", "STA [_fcc_fpr1],Y",   /* average */
+	    "LDA [_fcc_fpr0],Y", "AND #$00F0", "ORA fc_t", "ORA #$0700", "ORA fgxc_show",
+	    "PEA $0200", "PHA",        /* average */
+	    "LDA fc_y", "PHA", "LDA fc_x", "PHA",
 	    "INC fgxc_n",
 	    "BRL @cp_l",
 	    "@cp_out",
-	    "LDA _fcc_fpr1", "STA fgxc_p");
+	    "TSC", "INC", "STA fgxc_p", "LDA _fcc_fpr1", "TCS ; fccstk back");
 }
 
 /* A cross of 3x3 in the corner of tile t. */
@@ -1742,10 +1836,10 @@ static void send_palette(void)
 	{
 		from = st->hue != -99 ? st->hue & 0x0F : h;
 		in = pal + from * 16;
-		__asm_p0 = (char *)in;
+		fgxd_p0 = (char *)in;
 		fc_pa = (char *)value;
 		fc_pb = (char *)(out + h * 16);
-		__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+		__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 		    "LDA fc_pa", "STA _fcc_fpr1", "LDA fc_pa+2", "STA _fcc_fpr1+2",
 		    "LDA fc_pb", "STA _fcc_fpr2", "LDA fc_pb+2", "STA _fcc_fpr2+2",
 		    "LDX #15",
@@ -1773,15 +1867,16 @@ void fgx_card_init(void)
 	fgxc_wide = (io_get(0x000E) & 0x80) != 0 && getenv("TYR_NARROW") == NULL;
 	card_buf = malloc(4096);
 	st = calloc(1, sizeof *st);
-	tbl = calloc(1, STAR_AT + MAX_STARS * 10);
-	if (tbl != NULL && ((unsigned long)tbl >> 16) != ((unsigned long)(tbl + STAR_AT + MAX_STARS * 10 - 1) >> 16))
+	star = calloc(MAX_STARS, 10);
+	if (star != NULL && ((unsigned long)star >> 16) != ((unsigned long)(star + MAX_STARS * 5 - 1) >> 16))
 	{
-		fprintf(stderr, "tyrian: the card's table crosses a bank\n");
+		fprintf(stderr, "tyrian: the stars cross a bank\n");
 		return;
 	}
+	tbl = (Uint8 *)fgx_card_room + FGX_CARD_BELOW;
 	tblp = (char *)tbl + MAXDESC * 8;
 	sheet = calloc(NSHEET, sizeof *sheet);
-	if (card_buf == NULL || st == NULL || (st->sent = malloc(64000)) == NULL || tbl == NULL || sheet == NULL)
+	if (card_buf == NULL || st == NULL || (st->sent = malloc(64000)) == NULL || star == NULL || sheet == NULL)
 	{
 		fprintf(stderr, "tyrian: no memory for the card\n");
 		return;
@@ -1806,6 +1901,7 @@ void fgx_card_init(void)
 	((Uint16 *)card_buf)[3] = SCREEN_Y + 184;
 	io_regs(CR_PLACES, card_buf, 8);
 	shown = MAXDESC;                     /* by whoever had the card before */
+	fgxc_show = SHOW;
 	st->places[12] = 1;
 	st->hue = st->brightness = -99;
 	st->hud_all = true;
@@ -1876,7 +1972,14 @@ void fgx_card_frame(void)
 		send_palette();
 	n = ndesc;
 	i = n > shown ? n : shown;
-	io_regs(CR_TABLE, tbl + (unsigned)(MAXDESC - n) * 8, i * 8);
+	if (fgxc_wide)
+		io_table(tbl + (unsigned)(MAXDESC - n) * 8, n, i - n);
+	else
+	{
+		io_regs(CR_TABLE, tbl + (unsigned)(MAXDESC - n) * 8, n * 8);
+		memset(card_buf, 0, (i - n) * 8);
+		io_regs(CR_TABLE + n * 8, card_buf, (i - n) * 8);
+	}
 	tblp = (char *)tbl + MAXDESC * 8;
 	hud();
 	io_regs(CR_PLACES + 8, st->places, 12);
@@ -1889,11 +1992,11 @@ void fgx_card_frame(void)
 	/* What the card takes at its next blank: CR_SPRITES, then CR_CELLS.  The
 	 * writes are together so that a blank between them, which shows a tick's
 	 * sprites over the layers of another, is as rare as can be. */
-	__asm_w0 = st->places[12];
+	fgxd_w0 = st->places[12];
 	__asm("PHP", "SEI", "SEP #$20", "MX %10",
 	    "LDA #$49", "STAL $E0C0B7", "LDA #$01", "STAL $E0C0BC", "STAL $E0C0BD",
 	    "LDA #$64", "STAL $E0C0B7", "LDA #$01", "STAL $E0C0BC",
-	    "LDA __asm_w0", "STAL $E0C0BD",
+	    "LDA fgxd_w0", "STAL $E0C0BD",
 	    "PLP", "MX %00");
 	st->expect = st->seen;
 	st->seen = 0;
@@ -1957,15 +2060,14 @@ void fgx_card_again(void)
 	"ASL", "ORA #" #two, "CMP fgxc_slots", "BCC *+5", "BRL @" #fn "_slow", \
 	"ASL", "TAY", \
 	"LDA fgxc_tiles", "STA _fcc_fpr0", "LDA fgxc_tiles+2", "STA _fcc_fpr0+2", \
-	"LDA [_fcc_fpr0],Y", "BNE *+5", "BRL @" #fn "_slow", "STA fc_m", "ORA fgxc_show", "STA fc_t", \
+	"LDA [_fcc_fpr0],Y", "BNE *+5", "BRL @" #fn "_slow", "STA fc_m", "ORA fgxc_show", "TAY", \
 	"LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @" #fn "_slow", "INC fgxc_n", \
-	"LDA fgxc_p", "SEC", "SBC #8", "STA fgxc_p", "STA _fcc_fpr0", \
-	"LDA fgxc_p+2", "STA _fcc_fpr0+2", \
-	"LDA " FGXC_AT(10, fn), "CLC", "ADC #136", "STA [_fcc_fpr0]", \
-	"LDA " FGXC_AT(12, fn), "CLC", "ADC #80", "LDY #2", "STA [_fcc_fpr0],Y", \
-	"LDA fc_t", "LDY #4", "STA [_fcc_fpr0],Y", \
-	__VA_ARGS__, "BIT fc_m", "BPL *+5", "ORA #$0010", \
-	"LDY #6", "STA [_fcc_fpr0],Y", \
+	"LDA " FGXC_AT(12, fn), "CLC", "ADC #80", "TAX", \
+	"LDA " FGXC_AT(10, fn), "CLC", "ADC #136", "STA _fcc_fpr0", \
+	__VA_ARGS__, "BIT fc_m", "BPL *+5", "ORA #$0010", "STA _fcc_fpr0+2", \
+	"TSC", "STA _fcc_fpr1", "LDA fgxc_p", "DEC", "TCS ; fccstk away", \
+	"PEI _fcc_fpr0+2", "PHY", "PHX", "PEI _fcc_fpr0", \
+	"TSC", "INC", "STA fgxc_p", "LDA _fcc_fpr1", "TCS ; fccstk back", \
 	"BRL @" #fn "_done", \
 	"@" #fn "_slow", \
 	__VA_ARGS__, "XBA", "AND #$00FF", "TAX", \

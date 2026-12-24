@@ -327,8 +327,8 @@ bool player_shot_move_and_draw(
  * aimDelay, which nothing after reads but the next tick).  playerShotData is
  * far: _fcc_fpr0 points at the shot, [dp],Y reads it; the field offsets are
  * fcc's layout, checked on the first call. */
-extern char *__asm_p0;
-extern int __asm_w0;
+extern char *fgxd_p0;
+extern int fgxd_w0;
 
 int fgx_ps_x, fgx_ps_y;
 JE_integer fgx_ps_damage;
@@ -377,14 +377,14 @@ int fgx_player_shot_step(int shot_id)
 	fgx_sa[1] = player[0].delta_y_shot_move;
 	fgx_sa[2] = player[1].delta_x_shot_move;
 	fgx_sa[3] = player[1].delta_y_shot_move;
-	__asm_p0 = (char *)shot;
-	__asm_w0 = shot_id;
+	fgxd_p0 = (char *)shot;
+	fgxd_w0 = shot_id;
 	__asm(
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr0+2",
-	    "LDX __asm_w0",
+	    "LDX fgxd_w0",
 	    "SEP #$20",
 	    "MX %10",
 	    "DEC shotAvail,X",         /* shotAvail[shot_id]-- */
@@ -562,13 +562,13 @@ int fgx_player_shot_step(int shot_id)
 	    "@ps_b4",
 	    "BPL @ps_on",
 	    "@ps_gone",
-	    "LDX __asm_w0",
+	    "LDX fgxd_w0",
 	    "SEP #$20",
 	    "MX %10",
 	    "STZ shotAvail,X",         /* shotAvail[shot_id] = 0 */
 	    "REP #$20",
 	    "MX %00",
-	    "STZ __asm_w0",
+	    "STZ fgxd_w0",
 	    "BRL @ps_out",
 	    "@ps_on",
 	    /* the trail: its position now (98: less the move) */
@@ -633,10 +633,10 @@ int fgx_player_shot_step(int shot_id)
 	    "LDY #30",
 	    "STA [_fcc_fpr0],Y",
 	    "LDA #1",
-	    "STA __asm_w0",
+	    "STA fgxd_w0",
 	    "@ps_out"
 	);
-	if (__asm_w0 == 0)
+	if (fgxd_w0 == 0)
 		return 0;
 
 	fgx_ps_x = fgx_so[0];
@@ -745,8 +745,8 @@ int fgx_sr_b;               /* the enemy hit */
 Uint16 *fgx_sr_tiles[2];    /* not static: the assembly names these */
 unsigned fgx_sr_slots;
 int fgx_sr_pos;          /* the next shot of the list */
-extern char *__asm_p1;
-extern int __asm_w1, __asm_w2;
+extern char *fgxd_p1;
+extern int fgxd_w1, fgxd_w2;
 
 /* Once a tick, before the first shot: false if this tick has to be drawn
  * another way. */
@@ -774,15 +774,15 @@ bool fgx_shot_run_begin(void)
 /* The shots in use from z on, but for the last slot (the zinglon's). */
 static void fgx_sr_make_list(int z)
 {
-	__asm_p0 = (char *)&playerShotData[0];
-	__asm_w0 = z;
+	fgxd_p0 = (char *)&playerShotData[0];
+	fgxd_w0 = z;
 	__asm(
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr0+2",
 	    "LDY #3444",
-	    "LDX __asm_w0",
+	    "LDX fgxd_w0",
 	    "SEP #$20",
 	    "MX %10",
 	    "@sl_lp",
@@ -841,7 +841,7 @@ static void fgx_sr_make_list(int z)
 	    "INY",
 	    "STA [_fcc_fpr0],Y"
 	);
-	fgx_sr_pos = (int)(unsigned)(unsigned long)__asm_p0 + FGX_SR_LIST;
+	fgx_sr_pos = (int)(unsigned)(unsigned long)fgxd_p0 + FGX_SR_LIST;
 	fgx_sr_list = false;
 }
 
@@ -851,11 +851,11 @@ static void fgx_sr_make_boxes(void)
 {
 	if (fgx_live_dirty)
 		fgx_live_rebuild();
-	__asm_p0 = (char *)&playerShotData[0] + FGX_SR_HEAD + 16;
+	fgxd_p0 = (char *)&playerShotData[0] + FGX_SR_HEAD + 16;
 	__asm(
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr0+2",
 	    "LDY #0",
 	    "STZ _fcc_fpr1",
@@ -964,9 +964,10 @@ int fgx_shot_run(int z, int *how)
 	if (fgx_sr_boxes)
 		fgx_sr_make_boxes();
 	head[1] = (int)(unsigned)(unsigned long)base + FGX_SR_TRAIL;
-	__asm_p0 = (char *)shotAvail;
-	__asm_p1 = (char *)head;
-	/* _fcc_fpr0, 1: the tiles of spriteSheet8 and 12; 2: the card's table;
+	fgxd_p0 = (char *)shotAvail;
+	fgxd_p1 = (char *)head;
+	/* The stack pointer is in the card's table (fgx_card.h).
+	 * _fcc_fpr0, 1: the tiles of spriteSheet8 and 12; 2: where it was;
 	 * 3: shotAvail; 4: entries in the table, the show bits; 5: the place in
 	 * the list, HEAD; 6: the shot's move, then its place; 7: slots of the
 	 * smaller sheet, the tile.  X: the shot.  Short jumps are
@@ -982,12 +983,11 @@ int fgx_shot_run(int z, int *how)
 	    "LDA fgx_sr_tiles+6",
 	    "STA _fcc_fpr1+2",
 	    "LDA fgxc_p",
-	    "STA _fcc_fpr2",
-	    "LDA fgxc_p+2",
+	    "DEC",
 	    "STA _fcc_fpr2+2",
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr3",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr3+2",
 	    "LDA fgxc_n",
 	    "STA _fcc_fpr4",
@@ -995,18 +995,22 @@ int fgx_shot_run(int z, int *how)
 	    "STA _fcc_fpr4+2",
 	    "LDA fgx_sr_pos",
 	    "STA _fcc_fpr5",
-	    "LDA __asm_p1",
+	    "LDA fgxd_p1",
 	    "STA _fcc_fpr5+2",
 	    "LDA fgx_sr_slots",
 	    "STA _fcc_fpr7",
 	    "SEP #$20",
 	    "MX %10",
 	    "PHB",
-	    "LDA __asm_p1+2",
+	    "LDA fgxd_p1+2",
 	    "PHA",
 	    "PLB",
 	    "REP #$20",
 	    "MX %00",
+	    "TSC",
+	    "STA _fcc_fpr2",
+	    "LDA _fcc_fpr2+2",
+	    "TCS ; fccstk away",
 	    "@sr_lp",
 	    "LDY _fcc_fpr5",
 	    "LDX |$0002,Y",
@@ -1288,66 +1292,54 @@ int fgx_shot_run(int z, int *how)
 	    "BCS @sr_nosh",
 	    "INC _fcc_fpr4",
 	    "INC _fcc_fpr4",
-	    "LDA _fcc_fpr2",
-	    "SEC",
-	    "SBC #16",
-	    "STA _fcc_fpr2",
-	    "LDA _fcc_fpr6",
-	    "CLC",
-	    "ADC #137",
-	    "STA [_fcc_fpr2]",
-	    "LDY #8",
-	    "STA [_fcc_fpr2],Y",
-	    "LDA _fcc_fpr6+2",
-	    "CLC",
-	    "ADC #80",
-	    "LDY #2",
-	    "STA [_fcc_fpr2],Y",
-	    "CLC",
-	    "ADC #10",
-	    "LDY #10",
-	    "STA [_fcc_fpr2],Y",
-	    "LDA _fcc_fpr7+2",
-	    "ORA _fcc_fpr4+2",
-	    "LDY #4",
-	    "STA [_fcc_fpr2],Y",
-	    "LDY #12",
-	    "STA [_fcc_fpr2],Y",
 	    "LDA #0",
 	    "BIT _fcc_fpr7+2",
 	    "BPL *+5",
 	    "LDA #$0010",
-	    "LDY #6",
-	    "STA [_fcc_fpr2],Y",
+	    "TAY",
 	    "ORA #$0100",
-	    "LDY #14",
-	    "STA [_fcc_fpr2],Y",
-	    "BNE @sr_hit",
+	    "PHA",
+	    "LDA _fcc_fpr7+2",
+	    "ORA _fcc_fpr4+2",
+	    "TAX",
+	    "PHA",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #90",
+	    "PHA",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #137",
+	    "PHA",
+	    "PHY",
+	    "PHX",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #80",
+	    "PHA",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #137",
+	    "PHA",
+	    "BNE @sr_hit",             /* always: x is -34 or more */
 	    "@sr_nosh",
 	    "INC _fcc_fpr4",
-	    "LDA _fcc_fpr2",
-	    "SEC",
-	    "SBC #8",
-	    "STA _fcc_fpr2",
-	    "LDA _fcc_fpr6",
-	    "CLC",
-	    "ADC #137",
-	    "STA [_fcc_fpr2]",
-	    "LDA _fcc_fpr6+2",
-	    "CLC",
-	    "ADC #80",
-	    "LDY #2",
-	    "STA [_fcc_fpr2],Y",
-	    "LDA _fcc_fpr7+2",
-	    "ORA _fcc_fpr4+2",
-	    "LDY #4",
-	    "STA [_fcc_fpr2],Y",
 	    "LDA #0",
 	    "BIT _fcc_fpr7+2",
 	    "BPL *+5",
 	    "LDA #$0010",
-	    "LDY #6",
-	    "STA [_fcc_fpr2],Y",
+	    "PHA",
+	    "LDA _fcc_fpr7+2",
+	    "ORA _fcc_fpr4+2",
+	    "PHA",
+	    "LDA _fcc_fpr6+2",
+	    "CLC",
+	    "ADC #80",
+	    "PHA",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #137",
+	    "PHA",
 	    /* the enemies, four at a time */
 	    "@sr_hit",
 	    "LDY _fcc_fpr5+2",
@@ -1416,23 +1408,28 @@ int fgx_shot_run(int z, int *how)
 	    "BRL @sr_lp",
 	    /* Y: how; the shot is the list's at _fcc_fpr5 */
 	    "@sr_out",
+	    "TSC",
+	    "INC",
+	    "STA _fcc_fpr2+2",
+	    "LDA _fcc_fpr2",
+	    "TCS ; fccstk back",
 	    "LDX _fcc_fpr5",
 	    "LDA |$0000,X",
 	    "PLB",
-	    "STA __asm_w0",
-	    "STY __asm_w1",
+	    "STA fgxd_w0",
+	    "STY fgxd_w1",
 	    "LDA _fcc_fpr6",
-	    "STA __asm_w2",
+	    "STA fgxd_w2",
 	    "TXA",
 	    "STA fgx_sr_pos",
-	    "LDA _fcc_fpr2",
+	    "LDA _fcc_fpr2+2",
 	    "STA fgxc_p",
 	    "LDA _fcc_fpr4",
 	    "STA fgxc_n"
 	);
-	z = __asm_w0;
-	*how = __asm_w1;
-	fgx_sr_b = __asm_w2;
+	z = fgxd_w0;
+	*how = fgxd_w1;
+	fgx_sr_b = fgxd_w2;
 	fgx_sr_pos += 4;            /* the caller finishes this one */
 
 	{
@@ -1484,12 +1481,12 @@ JE_integer player_shot_create(JE_word portNum, uint bay_i, JE_word PX, JE_word P
 	{
 #ifdef __FGX__
 		/* in assembly, and from the one before: none is free below it */
-		__asm_w0 = multi_i == 1 ? 0 : shot_id;
-		__asm("LDX __asm_w0", "SEP #$20", "MX %10",
+		fgxd_w0 = multi_i == 1 ? 0 : shot_id;
+		__asm("LDX fgxd_w0", "SEP #$20", "MX %10",
 		    "@pc_l", "LDA shotAvail,X", "BEQ @pc_o",
 		    "INX", "CPX #81", "BCC @pc_l",     /* MAX_PWEAPON */
-		    "@pc_o", "REP #$20", "MX %00", "STX __asm_w0");
-		shot_id = __asm_w0;
+		    "@pc_o", "REP #$20", "MX %00", "STX fgxd_w0");
+		shot_id = fgxd_w0;
 #else
 		for (shot_id = 0; shot_id < MAX_PWEAPON; shot_id++)
 			if (shotAvail[shot_id] == 0)

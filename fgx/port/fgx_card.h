@@ -70,15 +70,26 @@ extern int fc_x, fc_y, fc_t, fc_m;
 extern int fgxc_show;
 extern SDL_Surface *game_screen, *VGAScreenSeg;
 
+/* The table is in bank 0, in room main() has on its stack for it, and entries
+ * go below one another, the way a stack grows: so one is written by pointing
+ * the stack pointer at the last and pushing mode and size, tile, y and x, 16
+ * clocks where storing through a pointer took 50.  An interrupt meanwhile
+ * pushes below the last entry, where nothing is yet; FGX_CARD_BELOW bytes are
+ * kept under the table for one that comes when it is full (the kernel's own
+ * margin is 128, FCC_STK_FLOOR_MARGIN).  `; fccstk away' and `back' tell
+ * stack_check.py that what is pushed between them is not the frame's. */
+#define FGX_CARD_BELOW 256
+#define FGX_CARD_ROOM  (FGX_CARD_BELOW + 256 * 8)
+extern char *fgx_card_room;         /* main()'s, FGX_CARD_ROOM bytes */
+
 /* The entry below fgxc_p: x, y (moved to the middle of the card's picture),
  * fc_t (tile | show), fc_m (size | mode << 8). */
 #define FGX_CARD_PUT() \
-	__asm("LDA fgxc_p", "SEC", "SBC #8", "STA fgxc_p", "STA _fcc_fpr0", \
-	    "LDA fgxc_p+2", "STA _fcc_fpr0+2", \
-	    "LDA fc_x", "CLC", "ADC #136", "STA [_fcc_fpr0]", \
-	    "LDY #2", "LDA fc_y", "CLC", "ADC #80", "STA [_fcc_fpr0],Y", \
-	    "LDY #4", "LDA fc_t", "STA [_fcc_fpr0],Y", \
-	    "LDY #6", "LDA fc_m", "STA [_fcc_fpr0],Y")
+	__asm("LDA fc_x", "CLC", "ADC #136", "TAX", \
+	    "LDA fc_y", "CLC", "ADC #80", "TAY", \
+	    "TSC", "STA _fcc_fpr0", "LDA fgxc_p", "DEC", "TCS ; fccstk away", \
+	    "LDA fc_m", "PHA", "LDA fc_t", "PHA", "PHY", "PHX", \
+	    "TSC", "INC", "STA fgxc_p", "LDA _fcc_fpr0", "TCS ; fccstk back")
 
 /* Something drew on a surface itself. */
 #define FGX_TOUCH(s, x, y, w, h) do { if (fgxp_tracking) fgx_touch(s, x, y, w, h); } while (0)

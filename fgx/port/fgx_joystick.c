@@ -35,7 +35,7 @@ Joystick *joystick = NULL;
 
 int fgx_pad_slot;                /* --snes-max */
 unsigned int fgx_pad[2];         /* what is down, as PAD_ below */
-extern int __asm_w0, __asm_w1;
+extern int fgxd_w0, fgxd_w1;
 
 #define PADS 2
 #define BUTTONS 8
@@ -65,9 +65,9 @@ static bool possible(unsigned int p)
 
 static void read_pads(void)
 {
-	__asm_w0 = fgx_pad_slot << 4;
+	fgxd_w0 = fgx_pad_slot << 4;
 	/* _fcc_fpr0: pad 1, pad 2.  X: the slot; Y: how many more. */
-	__asm("LDX __asm_w0", "LDY #16",
+	__asm("LDX fgxd_w0", "LDY #16",
 	    "SEP #$20", "MX %10",
 	    "STAL $E0C080,X",
 	    "@pd_l",
@@ -97,8 +97,8 @@ bool fgx_pads_there(void)
 	if (ignore_joystick || fgx_pad_slot == 0)
 		return true;
 
-	__asm("SEP #$20", "LDAL $E0C02D", "STA __asm_w0", "REP #$20");
-	if (!(__asm_w0 & (1 << fgx_pad_slot)))
+	__asm("SEP #$20", "LDAL $E0C02D", "STA fgxd_w0", "REP #$20");
+	if (!(fgxd_w0 & (1 << fgx_pad_slot)))
 	{
 		logError("Slot %d is set to the IIgs's own port: choose Your Card for it in the Control Panel.", fgx_pad_slot);
 		return false;

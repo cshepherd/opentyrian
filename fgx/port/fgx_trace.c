@@ -312,8 +312,8 @@ static void card_write(void)
  * meanwhile, and a kill -9 leaves the machine to be restarted. */
 #include <signal.h>
 #define PROF_ROOM 0xFFF0U          /* bytes: a bank of its own from malloc */
-extern char *__asm_p0;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0;
+extern int fgxd_w0, fgxd_w1;
 static Uint8 *prof_stub, *prof_pc, *prof_bank;
 #define prof_old0 (((int *)prof_stub)[28])  /* the vector's four bytes */
 #define prof_old1 (((int *)prof_stub)[29])
@@ -333,9 +333,9 @@ static Uint8 *prof_long(Uint8 *q, int op, const Uint8 *at)
 
 static void prof_vector(int w0, int w1)
 {
-	__asm_w0 = w0;
-	__asm_w1 = w1;
-	__asm("PHP", "SEI", "LDA __asm_w0", "STAL $E10010", "LDA __asm_w1", "STAL $E10012", "PLP");
+	fgxd_w0 = w0;
+	fgxd_w1 = w1;
+	__asm("PHP", "SEI", "LDA fgxd_w0", "STAL $E10010", "LDA fgxd_w1", "STAL $E10012", "PLP");
 }
 
 static void prof_start(void)
@@ -351,9 +351,9 @@ static void prof_start(void)
 	memset(prof_stub, 0, 64);
 	prof_stub[2] = PROF_ROOM & 0xFF;
 	prof_stub[3] = PROF_ROOM >> 8;
-	__asm("LDAL $E10010", "STA __asm_w0", "LDAL $E10012", "STA __asm_w1");
-	prof_old0 = __asm_w0;
-	prof_old1 = __asm_w1;
+	__asm("LDAL $E10010", "STA fgxd_w0", "LDAL $E10012", "STA fgxd_w1");
+	prof_old0 = fgxd_w0;
+	prof_old1 = fgxd_w1;
 	/* No immediate operands: the widths on entry are not known.  The
 	 * firmware's V flag goes through untouched (the kernel tells BRK by it). */
 	q = prof_stub + 4;
@@ -409,17 +409,17 @@ static void prof_stop(void)
 }
 
 /* As src/trace.c's: each two bytes, low one first. */
-extern char *__asm_p0;
-extern int __asm_w0;
+extern char *fgxd_p0;
+extern int fgxd_w0;
 static unsigned picture_sum(const Uint8 *p)
 {
-	__asm_p0 = (char *)p;
-	__asm("LDX __asm_p0", "STZ _fcc_fpr0", "LDY #32000",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	fgxd_p0 = (char *)p;
+	__asm("LDX fgxd_p0", "STZ _fcc_fpr0", "LDY #32000",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@ps_l", "LDA _fcc_fpr0", "ASL", "ADC #0", "CLC", "ADC |$0000,X", "STA _fcc_fpr0",
 	    "INX", "INX", "DEY", "BNE @ps_l",
-	    "PLB", "LDA _fcc_fpr0", "STA __asm_w0");
-	return (unsigned)__asm_w0;
+	    "PLB", "LDA _fcc_fpr0", "STA fgxd_w0");
+	return (unsigned)fgxd_w0;
 }
 
 /* TYR_KEYS=keys: play the game by a script, on the virtual clock: every 60th

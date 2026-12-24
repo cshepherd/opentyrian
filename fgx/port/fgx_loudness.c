@@ -39,8 +39,8 @@ bool audio_disabled = false, music_disabled = false, samples_disabled = false;
 
 #undef memcpy
 
-extern char *__asm_p0, *__asm_p1;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0, *fgxd_p1;
+extern int fgxd_w0, fgxd_w1;
 extern long __syscall(int n, int a, int x, int y);
 extern int __syscall_c(void);
 long ticks(void);
@@ -108,6 +108,7 @@ static bool snd_on;                         /* there is something to play with: 
                                              * game sets volumes before that */
 int snd_bank;                               /* the assembly names it */
 int snd_vol_k;
+int snd_wrong, snd_t;                       /* doc_check's: not in the direct page, which it moves */
 #define MB(o) (*(volatile Uint8 *)(snd_m + (o)))
 #define MW(o) (*(volatile Uint16 *)(snd_m + (o)))
 
@@ -269,9 +270,9 @@ static void snd_install(void)
 
 	    /* snd_m's bank in the code, and where the tick is for the kernel */
 	    "@in", "PHB", "LDA snd_bank", "PHK", "PLB", "SEP #$20", "MX %10", "STA |@b1+1", "REP #$20", "MX %00", "PLB",
-	    "LDA #@tick", "STA __asm_w0",
-	    "SEP #$20", "MX %10", "PHK", "PLA", "STA __asm_w1", "STZ __asm_w1+1", "REP #$20", "MX %00");
-	__syscall(137, __asm_w0, __asm_w1, 0);                      /* SYS_SOUND_TICK */
+	    "LDA #@tick", "STA fgxd_w0",
+	    "SEP #$20", "MX %10", "PHK", "PLA", "STA fgxd_w1", "STZ fgxd_w1+1", "REP #$20", "MX %00");
+	__syscall(137, fgxd_w0, fgxd_w1, 0);                      /* SYS_SOUND_TICK */
 }
 
 /* The Ensoniq as this wants it: 31 oscillators, all stopped and silent, one
@@ -296,36 +297,36 @@ static void doc_init(void)
 static int doc_check(void)
 {
 	__asm(
-	    "PHP", "SEI", "PHD", "LDA #$C000", "TCD", "LDA #0", "STA __asm_w0", "SEP #$20", "MX %10",
+	    "PHP", "SEI", "PHD", "LDA #$C000", "TCD", "LDA #0", "STA snd_wrong", "SEP #$20", "MX %10",
 	    "LDA #$6F", "STA $3C", "LDA #0", "STA $3E", "LDA #40", "STA $3F", "LDX #64", "LDA #1",
 	    "@k1", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "DEX", "BNE @k1",
 	    "LDA #$2F", "STA $3C", "LDA #0", "STA $3E", "LDX #16", "LDA #1",
 	    "@k2", "STA $3D", "STA $3D", "INC", "DEX", "BNE @k2",
 	    "LDY #0", "@k3", "LDX #0", "LDA #$4F", "STA $3C", "TYA", "STA $3E", "LDA #40", "STA $3F", "BRL @rd",
-	    "@k4", "DEC", "STY __asm_w1", "CMP __asm_w1", "BEQ @k5", "INC __asm_w0", "@k5", "INY", "CPY #256", "BCC @k3",
+	    "@k4", "DEC", "STY snd_t", "CMP snd_t", "BEQ @k5", "INC snd_wrong", "@k5", "INY", "CPY #256", "BCC @k3",
 	    "LDY #0", "@k6", "LDX #1", "LDA #$0F", "STA $3C", "TYA", "STA $3E", "BRL @rd",
-	    "@k7", "DEC", "ASL", "STA __asm_w1", "TYA", "AND #$FE", "CMP __asm_w1", "BEQ @k8", "INC __asm_w0",
+	    "@k7", "DEC", "ASL", "STA snd_t", "TYA", "AND #$FE", "CMP snd_t", "BEQ @k8", "INC snd_wrong",
 	    "@k8", "INY", "CPY #32", "BCC @k6",
 	    "BRL @kx",
 	    "@rd", "LDA $3C", "BMI @rd", "LDA $3D", "@rd1", "LDA $3C", "BMI @rd1", "LDA $3D", "CPX #0", "BEQ @k4", "BNE @k7",
 	    "@kx", "REP #$20", "MX %00", "PLD", "PLP");
-	return __asm_w0;
+	return snd_wrong;
 }
 
 /* n pages from p to the DOC's memory from page `to'; interrupts are off for
  * one at a time.  p's pages do not cross a bank. */
 static void doc_pages(const char *p, int to, int n)
 {
-	__asm_p0 = (char *)p;
-	__asm_w0 = to;
-	__asm_w1 = n;
+	fgxd_p0 = (char *)p;
+	fgxd_w0 = to;
+	fgxd_w1 = n;
 	__asm(
-	    "LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 	    "@g1", "PHP", "SEI", "SEP #$20", "MX %10",
-	    "LDA #$6F", "STAL $E0C03C", "LDA #0", "STAL $E0C03E", "LDA __asm_w0", "STAL $E0C03F",
+	    "LDA #$6F", "STAL $E0C03C", "LDA #0", "STAL $E0C03E", "LDA fgxd_w0", "STAL $E0C03F",
 	    "LDY #0", "@g2", "LDA [_fcc_fpr0],Y", "STAL $E0C03D", "INY", "CPY #256", "BCC @g2",
 	    "REP #$20", "MX %00", "PLP",
-	    "INC _fcc_fpr0+1", "INC __asm_w0", "DEC __asm_w1", "BNE @g1");
+	    "INC _fcc_fpr0+1", "INC fgxd_w0", "DEC fgxd_w1", "BNE @g1");
 }
 
 /* The music's voices are silent until something sets their volumes. */
@@ -592,11 +593,11 @@ static void sound_place(int s)
  * _fcc_fpr0: s, chan * 2; 1: vol * 2, the frame it ends.  X: the voice. */
 static bool play_sound(int s, int chan, int vol)
 {
-	__asm_w0 = s;
-	__asm_w1 = 2 * chan;
-	__asm_p0 = (char *)(long)(2 * vol);
+	fgxd_w0 = s;
+	fgxd_w1 = 2 * chan;
+	fgxd_p0 = (char *)(long)(2 * vol);
 	__asm(
-	    "LDA __asm_w0", "STA _fcc_fpr0", "LDA __asm_w1", "STA _fcc_fpr0+2", "LDA __asm_p0", "STA _fcc_fpr1",
+	    "LDA fgxd_w0", "STA _fcc_fpr0", "LDA fgxd_w1", "STA _fcc_fpr0+2", "LDA fgxd_p0", "STA _fcc_fpr1",
 	    "PHB", "SEP #$20", "MX %10", "LDA snd_bank", "PHA", "PLB", "REP #$20", "MX %00",
 	    "LDY _fcc_fpr0", "LDA |$047C,Y", "BNE *+5", "BRL @y_no",
 	    "LDA |$0300,Y", "BNE @y_v",
@@ -632,8 +633,8 @@ static bool play_sound(int s, int chan, int vol)
 	    "@y_g", "LDY _fcc_fpr1", "LDA |$05D8,Y", "STA |$0200,X",
 	    "LDA #1", "STA |$00D0,X", "STA |$00CE",
 	    "@y_no", "LDA #1",
-	    "@y_x", "PLB", "STA __asm_w0");
-	return __asm_w0 != 0;
+	    "@y_x", "PLB", "STA fgxd_w0");
+	return fgxd_w0 != 0;
 }
 
 /* The game's name for a sound here is its number, in the count's place. */

@@ -35,9 +35,13 @@ static unsigned long bank_used[MAX_BANKS];
 static int n_banks;
 unsigned long fgx_far_bytes;
 
+/* The cells C and assembly pass values in.  With pointers used all over they
+ * are in the direct page (src/userland/tyrian/dp.list in FGX), where a pointer
+ * is read through without a copy. */
+char *fgxd_p0, *fgxd_p1;
+int fgxd_w0, fgxd_w1, fgxd_w2;
+
 #undef memcpy
-extern char *__asm_p0, *__asm_p1;
-extern int __asm_w0;
 
 /* Screens, eight bytes to a turn; anything shorter is libc's.  X: from, in
  * the data bank's place; Y: to.  Neither crosses a bank. */
@@ -49,13 +53,13 @@ void *fgx_memcpy(void *to, const void *from, unsigned int n)
 #endif
 	if (n < 0x8000U)
 		return memcpy(to, (void *)from, n);
-	__asm_p0 = (char *)to;
-	__asm_p1 = (char *)from;
-	__asm_w0 = n >> 3;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDA __asm_w0", "STA _fcc_fpr1",
-	    "LDX __asm_p1", "LDY #0",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p1+2", "PHA", "PLB", "REP #$20", "MX %00",
+	fgxd_p0 = (char *)to;
+	fgxd_p1 = (char *)from;
+	fgxd_w0 = n >> 3;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fgxd_w0", "STA _fcc_fpr1",
+	    "LDX fgxd_p1", "LDY #0",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p1+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@mc_l",
 	    "LDA |$0000,X", "STA [_fcc_fpr0],Y", "INY", "INY",
 	    "LDA |$0002,X", "STA [_fcc_fpr0],Y", "INY", "INY",
@@ -145,7 +149,7 @@ void fgx_far_init(void)
 #define AT(n) #n "+fgx_file_read_FRAMESIZE,S"
 void fgx_file_read(File *file, void *data, size_t size)
 {
-	__asm("STZ __asm_w0",
+	__asm("STZ fgxd_w0",
 	    "LDA " AT(16), "BNE @fr_x", "LDA " AT(14), "BEQ @fr_x", "CMP #17", "BCS @fr_x", "STA _fcc_fpr3",
 	    "LDA " AT(6), "STA _fcc_fpr0", "LDA " AT(8), "STA _fcc_fpr0+2",
 	    "LDY #6", "LDA [_fcc_fpr0],Y", "AND #$00FF", "BNE @fr_x",
@@ -158,8 +162,8 @@ void fgx_file_read(File *file, void *data, size_t size)
 	    "LDA " AT(10), "STA _fcc_fpr0", "LDA " AT(12), "STA _fcc_fpr0+2",
 	    "SEP #$20", "MX %10", "LDY #0",
 	    "@fr_l", "LDA [_fcc_fpr2],Y", "STA [_fcc_fpr0],Y", "INY", "CPY _fcc_fpr3", "BCC @fr_l",
-	    "REP #$20", "MX %00", "INC __asm_w0",
+	    "REP #$20", "MX %00", "INC fgxd_w0",
 	    "@fr_x");
-	if (!__asm_w0)
+	if (!fgxd_w0)
 		fileReadExactly(file, data, size);
 }

@@ -1164,8 +1164,8 @@ void initialize_starfield(void)
 }
 
 #ifdef __FGX__
-extern char *__asm_p0;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0;
+extern int fgxd_w0, fgxd_w1;
 
 /* update_and_draw_starfield's moves: for each star, position += (speed +
  * move) * pitch, mod 2^16.  pitch is 320 here (VGAScreen); any other pitch
@@ -1195,18 +1195,18 @@ static void fgx_starfield_move(int pitch, int move)
 			starfield_stars[i].position += (starfield_stars[i].speed + move) * pitch;
 		return;
 	}
-	__asm_p0 = (char *)&starfield_stars[0];
-	__asm_w0 = move;
+	fgxd_p0 = (char *)&starfield_stars[0];
+	fgxd_w0 = move;
 	__asm(
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr0+2",
 	    "LDY #598",                /* the last star's speed: 99 * 6 + 4 */
 	    "@sf_lp",
 	    "LDA [_fcc_fpr0],Y",
 	    "CLC",
-	    "ADC __asm_w0",            /* speed + move */
+	    "ADC fgxd_w0",            /* speed + move */
 	    "ASL",
 	    "ASL",
 	    "ASL",

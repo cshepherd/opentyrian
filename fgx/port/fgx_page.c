@@ -36,8 +36,8 @@
 
 #undef memcpy                      /* libc's: nothing here is a whole screen */
 
-extern char *__asm_p0, *__asm_p1;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0, *fgxd_p1;
+extern int fgxd_w0, fgxd_w1;
 
 #define BAND   4
 #define NBANDS 50
@@ -201,14 +201,14 @@ void fgx_touch(SDL_Surface *surface, int x, int y, int w, int h)
 /* h rows of w (even) bytes, 320 apart, from one bank to another. */
 static void copy_rows(char *to, const char *from, int w, int h)
 {
-	__asm_p0 = to;
-	__asm_p1 = (char *)from;
-	__asm_w0 = w - 2;
-	__asm_w1 = h;
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-	    "LDA __asm_p1", "STA _fcc_fpr1", "LDA __asm_p1+2", "STA _fcc_fpr1+2",
-	    "LDX __asm_w1",
-	    "@cr_r", "LDY __asm_w0",
+	fgxd_p0 = to;
+	fgxd_p1 = (char *)from;
+	fgxd_w0 = w - 2;
+	fgxd_w1 = h;
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+	    "LDA fgxd_p1", "STA _fcc_fpr1", "LDA fgxd_p1+2", "STA _fcc_fpr1+2",
+	    "LDX fgxd_w1",
+	    "@cr_r", "LDY fgxd_w0",
 	    "@cr_l", "LDA [_fcc_fpr1],Y", "STA [_fcc_fpr0],Y", "DEY", "DEY", "BPL @cr_l",
 	    "LDA _fcc_fpr0", "CLC", "ADC #320", "STA _fcc_fpr0",
 	    "LDA _fcc_fpr1", "CLC", "ADC #320", "STA _fcc_fpr1",
@@ -302,8 +302,8 @@ static void draw_cmd(const struct cmd *k)
 static bool pick(void)
 {
 	fgxp_k = cmds;
-	__asm_w0 = ncmd;
-	__asm_w1 = 0;
+	fgxd_w0 = ncmd;
+	fgxd_w1 = 0;
 	__asm("LDA fgxp_k", "STA _fcc_fpr0", "LDA fgxp_k+2", "STA _fcc_fpr0+2",
 	    "@pk_k",
 	    "STZ _fcc_fpr2", "STZ _fcc_fpr2+2",   /* cells to be done, and not */
@@ -319,7 +319,7 @@ static bool pick(void)
 	    "@pk_e", "LDY #24", "LDA _fcc_fpr2", "STA [_fcc_fpr0],Y", "BEQ @pk_x",
 	    "LDA _fcc_fpr2+2", "BEQ @pk_x",
 	    /* some are and some are not */
-	    "LDA #1", "STA __asm_w1",
+	    "LDA #1", "STA fgxd_w1",
 	    "LDY #20", "LDA [_fcc_fpr0],Y", "STA _fcc_fpr1", "INY", "INY",
 	    "LDA [_fcc_fpr0],Y", "STA _fcc_fpr1+2",
 	    "LDY #18", "LDA [_fcc_fpr0],Y", "TAX",
@@ -329,8 +329,8 @@ static bool pick(void)
 	    "LDA [_fcc_fpr0],Y", "TAX", "INX", "INX",
 	    "INC _fcc_fpr1", "INC _fcc_fpr1", "BNE @pk_s",
 	    "@pk_x", "LDA _fcc_fpr0", "CLC", "ADC #26", "STA _fcc_fpr0",
-	    "DEC __asm_w0", "BEQ *+5", "BRL @pk_k");
-	return __asm_w1 != 0;
+	    "DEC fgxd_w0", "BEQ *+5", "BRL @pk_k");
+	return fgxd_w1 != 0;
 }
 
 /* The picture is wanted: make what the list has changed. */
@@ -450,16 +450,16 @@ unsigned fgx_page_send(char *sent, long at)
 		if (x >= unsent1[c])
 			continue;
 		off = (unsigned)(c >> 1) * (320U * BAND) + x;
-		__asm_p0 = p + off;
-		__asm_p1 = sent + off;
-		__asm_w0 = unsent1[c] - x;
+		fgxd_p0 = p + off;
+		fgxd_p1 = sent + off;
+		fgxd_w0 = unsent1[c] - x;
 		fgxp_at = at + (long)(c >> 1) * (640 * BAND) + x;
 		/* fpr0 the picture, fpr1 what the card has, fpr2 the card's
 		 * address, fpr3 width; fpr4 first, fpr4+2 past the last */
-		__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2",
-		    "LDA __asm_p1", "STA _fcc_fpr1", "LDA __asm_p1+2", "STA _fcc_fpr1+2",
+		__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
+		    "LDA fgxd_p1", "STA _fcc_fpr1", "LDA fgxd_p1+2", "STA _fcc_fpr1+2",
 		    "LDA fgxp_at", "STA _fcc_fpr2", "LDA fgxp_at+2", "STA _fcc_fpr2+2",
-		    "LDA __asm_w0", "STA _fcc_fpr3",
+		    "LDA fgxd_w0", "STA _fcc_fpr3",
 		    "LDX #4",
 		    "@ps_r", "LDY #0",
 		    "@ps_c", "LDA [_fcc_fpr0],Y", "CMP [_fcc_fpr1],Y", "BNE @ps_d",
@@ -542,11 +542,11 @@ void fgx_page_check(const char *sent)
  * fpr0 the data less 64 KB, fpr1 the row's end, fpr1+2 the width, fpr2 the
  * hue, fpr2+2 the value.  l makes the labels each loop's own. */
 #define BLIT(l, ...) \
-	__asm("LDA __asm_p0", "STA _fcc_fpr0", "LDA __asm_p0+2", "STA _fcc_fpr0+2", \
-	    "LDX __asm_p1", "LDY __asm_w0", \
-	    "LDA __asm_w1", "STA _fcc_fpr1+2", "CLC", "ADC __asm_p1", "STA _fcc_fpr1", \
+	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2", \
+	    "LDX fgxd_p1", "LDY fgxd_w0", \
+	    "LDA fgxd_w1", "STA _fcc_fpr1+2", "CLC", "ADC fgxd_p1", "STA _fcc_fpr1", \
 	    "LDA fgxp_hue", "STA _fcc_fpr2", "LDA fgxp_value", "STA _fcc_fpr2+2", \
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p1+2", "PHA", "PLB", \
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p1+2", "PHA", "PLB", \
 	    "@" l "l", "LDA [_fcc_fpr0],Y", "CMP #253", "BCS @" l "s", \
 	    __VA_ARGS__, "STA |$0000,X", "INX", \
 	    "@" l "n", "INY", "BEQ @" l "d", "CPX _fcc_fpr1", "BCC @" l "l", \
@@ -634,10 +634,10 @@ void fgx_page_draw(SDL_Surface *surface, int x, int y, const Sprite *sp, int how
 		size = (unsigned)(after_rows(from, size, width, surface->h - 1 - y) - from);
 	if (size == 0)
 		return;
-	__asm_p0 = (char *)((unsigned long)from + size - 0x10000UL);
-	__asm_p1 = (char *)surface->pixels + (unsigned)y * 320U + x;
-	__asm_w0 = -(int)size;
-	__asm_w1 = width;
+	fgxd_p0 = (char *)((unsigned long)from + size - 0x10000UL);
+	fgxd_p1 = (char *)surface->pixels + (unsigned)y * 320U + x;
+	fgxd_w0 = -(int)size;
+	fgxd_w1 = width;
 	fgxp_hue = (hue << 4) & 0xF0;
 	fgxp_value = value & 0xFF;
 	switch (how)
@@ -674,16 +674,16 @@ void fgx_page_fill(Uint8 *to, int w, int h, int color)
 {
 	if (w <= 0 || h <= 0)
 		return;
-	__asm_p0 = (char *)to;
-	__asm_w0 = (w >> 1) - 1;
-	__asm_w1 = h;
+	fgxd_p0 = (char *)to;
+	fgxd_w0 = (w >> 1) - 1;
+	fgxd_w1 = h;
 	fgxp_hue = (color & 0xFF) | (color << 8);
 	fgxp_value = w & 1;
 	/* X a word, fpr0 how many less one, fpr1 rows, fpr2 the odd byte */
-	__asm("LDA __asm_w0", "STA _fcc_fpr0", "LDA __asm_w1", "STA _fcc_fpr1",
+	__asm("LDA fgxd_w0", "STA _fcc_fpr0", "LDA fgxd_w1", "STA _fcc_fpr1",
 	    "LDA fgxp_value", "STA _fcc_fpr2", "LDA fgxp_hue", "STA _fcc_fpr2+2",
-	    "LDX __asm_p0",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	    "LDX fgxd_p0",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@fi_r", "STX _fcc_fpr3", "LDA _fcc_fpr2+2",
 	    "LDY _fcc_fpr0", "BMI @fi_o",
 	    "@fi_l", "STA |$0000,X", "INX", "INX", "DEY", "BMI @fi_o",
@@ -699,9 +699,9 @@ void fgx_page_fill(Uint8 *to, int w, int h, int color)
 void fgx_page_cross(Uint8 *pixels, int x, int y, int color)
 {
 	fgxp_hue = color;
-	__asm_p0 = (char *)pixels + (unsigned)(y - 1) * 320U + x;   /* the top one */
-	__asm("LDX __asm_p0", "LDA fgxp_hue", "PHB",
-	    "SEP #$20", "MX %10", "PHA", "LDA __asm_p0+2", "PHA", "PLB", "PLA",
+	fgxd_p0 = (char *)pixels + (unsigned)(y - 1) * 320U + x;   /* the top one */
+	__asm("LDX fgxd_p0", "LDA fgxp_hue", "PHB",
+	    "SEP #$20", "MX %10", "PHA", "LDA fgxd_p0+2", "PHA", "PLB", "PLA",
 	    "STA |$0000,X", "STA |$013F,X", "STA |$0140,X", "STA |$0141,X", "STA |$0280,X",
 	    "REP #$20", "MX %00", "PLB");
 }
@@ -711,13 +711,13 @@ void fgx_page_cross(Uint8 *pixels, int x, int y, int color)
 /* A PCX's bytes, or tyrian.pic's: $C0 and up is a count, of the byte after. */
 void fgx_unpcx(Uint8 *to, const Uint8 *from, unsigned size)
 {
-	__asm_p0 = (char *)to;
-	__asm_p1 = (char *)from;
-	__asm_w0 = size;
-	__asm("LDA __asm_p1", "STA _fcc_fpr0", "LDA __asm_p1+2", "STA _fcc_fpr0+2",
-	    "LDA __asm_w0", "STA _fcc_fpr1+2",
-	    "LDX __asm_p0", "TXA", "CLC", "ADC #64000", "STA _fcc_fpr1", "LDY #0",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB",
+	fgxd_p0 = (char *)to;
+	fgxd_p1 = (char *)from;
+	fgxd_w0 = size;
+	__asm("LDA fgxd_p1", "STA _fcc_fpr0", "LDA fgxd_p1+2", "STA _fcc_fpr0+2",
+	    "LDA fgxd_w0", "STA _fcc_fpr1+2",
+	    "LDX fgxd_p0", "TXA", "CLC", "ADC #64000", "STA _fcc_fpr1", "LDY #0",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p0+2", "PHA", "PLB",
 	    "@up_l", "CPY _fcc_fpr1+2", "BCS @up_d",
 	    "LDA [_fcc_fpr0],Y", "INY", "CMP #$C0", "BCS @up_r",
 	    "STA |$0000,X", "INX", "CPX _fcc_fpr1", "BCC @up_l", "BCS @up_d",
@@ -775,13 +775,13 @@ bool fgx_fade_start(const SDL_Color *from, const SDL_Color *to, const SDL_Color 
 /* A step; pal, the card's colours, gets those from first to last. */
 void fgx_fade_step(Uint16 *pal, unsigned first, unsigned last)
 {
-	__asm_p0 = (char *)fd;
-	__asm_w0 = first * 2;
-	__asm_w1 = last - first + 1;
+	fgxd_p0 = (char *)fd;
+	fgxd_w0 = first * 2;
+	fgxd_w1 = last - first + 1;
 	/* X: the entry in at[0]; at[1] 512 on, by[] 1,536 on, out 3,072 on */
-	__asm("LDA __asm_w1", "STA _fcc_fpr1",
-	    "LDA __asm_p0", "CLC", "ADC __asm_w0", "TAX",
-	    "PHB", "SEP #$20", "MX %10", "LDA __asm_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
+	__asm("LDA fgxd_w1", "STA _fcc_fpr1",
+	    "LDA fgxd_p0", "CLC", "ADC fgxd_w0", "TAX",
+	    "PHB", "SEP #$20", "MX %10", "LDA fgxd_p0+2", "PHA", "PLB", "REP #$20", "MX %00",
 	    "@fs_l",
 	    "LDA |$0000,X", "CLC", "ADC |$0600,X", "STA |$0000,X",
 	    "AND #$F000", "LSR", "LSR", "LSR", "LSR", "STA _fcc_fpr0",

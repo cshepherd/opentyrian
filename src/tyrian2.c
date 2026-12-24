@@ -107,16 +107,16 @@ inline static void blit_enemy(SDL_Surface *surface, const struct JE_SingleEnemyT
  * arguments, given its value, leave for @L_o; else end: what a loop over
  * mostly unused slots spends its
  * time on.  L makes the labels the caller's own. */
-extern int __asm_w0, __asm_w1;
+extern int fgxd_w0, fgxd_w1;
 #define FGX_SCAN(L, i, array, end, ...) \
-	__asm_w0 = (i); \
-	__asm_w1 = (end); \
-	__asm("LDX __asm_w0", "SEP #$20", "MX %10", \
-	    "@" #L "_l", "CPX __asm_w1", "BCS @" #L "_o", \
+	fgxd_w0 = (i); \
+	fgxd_w1 = (end); \
+	__asm("LDX fgxd_w0", "SEP #$20", "MX %10", \
+	    "@" #L "_l", "CPX fgxd_w1", "BCS @" #L "_o", \
 	    "LDA " #array ",X", __VA_ARGS__, \
 	    "INX", "BNE @" #L "_l", \
-	    "@" #L "_o", "REP #$20", "MX %00", "STX __asm_w0"); \
-	(i) = __asm_w0
+	    "@" #L "_o", "REP #$20", "MX %00", "STX fgxd_w0"); \
+	(i) = fgxd_w0
 #endif
 
 #if defined(__FGX__) && defined(TYR_CARD)
@@ -127,13 +127,17 @@ extern int __asm_w0, __asm_w1;
  * drawn as blit_enemy and blit_sprite2 do, and moved as below.  The fields are
  * at fcc's offsets, checked by fgx_check_enemy_layout().
  *
- * _fcc_fpr0: the sheet's tiles; 1: the card's table; 2: the place; 3: the
+ * The stack pointer is in the card's table meanwhile (fgx_card.h): an entry is
+ * four pushes.
+ *
+ * _fcc_fpr0: the sheet's tiles; 1: the stack pointer to go back to; 2: the
+ * place; 3: the
  * picture and aniactive to be; 4, 5: tiles; 6: the mode, the sheet; 7: the
  * sheet's slots, the index, then which pair is being drawn.  X: the enemy,
  * in the data bank.  The bounds are taken to be within 32,000 of the
  * screen.  No BRA in it: stack_check.py would lose the width of A. */
-extern char *__asm_p0, *__asm_p1;
-extern int __asm_w2;
+extern char *fgxd_p0, *fgxd_p1;
+extern int fgxd_w2;
 int fgx_ed_key[8], fgx_ed_lo[8], fgx_ed_hi[8];     /* sheets, by Sprite2_array */
 unsigned int fgx_ed_slots[8];
 
@@ -166,24 +170,25 @@ static int fgx_enemies(int *i, int end)
 	if (!fgx_ed_valid)
 		memset(fgx_ed_key, 0, sizeof(fgx_ed_key));
 	fgx_ed_valid = true;
-	__asm_w0 = *i;
+	fgxd_w0 = *i;
 	do
 	{
-		__asm_w1 = end;
+		fgxd_w1 = end;
 		__asm(
-		    "LDA fgxc_p",
+		    "TSC",
 		    "STA _fcc_fpr1",
-		    "LDA fgxc_p+2",
-		    "STA _fcc_fpr1+2",
+		    "LDA fgxc_p",
+		    "DEC",
+		    "TCS ; fccstk away",
 		    "STZ _fcc_fpr6+2",
 		    /* the next slot in use; four at a time, so up to three past the end are read */
 		    "@ed_lp",
-		    "LDX __asm_w0",
+		    "LDX fgxd_w0",
 		    "SEP #$20",
 		    "MX %10",
 		    "LDA #1",
 		    "@ed_s",
-		    "CPX __asm_w1",
+		    "CPX fgxd_w1",
 		    "BCS @ed_done8",
 		    "CMP enemyAvail,X",
 		    "BNE @ed_f",
@@ -204,13 +209,13 @@ static int fgx_enemies(int *i, int end)
 		    "INX",
 		    "@ed_f1",
 		    "INX",
-		    "CPX __asm_w1",
+		    "CPX fgxd_w1",
 		    "BCC @ed_f",
 		    "@ed_done8",
 		    "REP #$20",
 		    "MX %00",
-		    "LDX __asm_w1",
-		    "STX __asm_w0",
+		    "LDX fgxd_w1",
+		    "STX fgxd_w0",
 		    "LDY #0",
 		    "BRL @ed_out",
 		    "@ed_bail",
@@ -219,17 +224,17 @@ static int fgx_enemies(int *i, int end)
 		    "@ed_f",
 		    "REP #$20",
 		    "MX %00",
-		    "STX __asm_w0",
+		    "STX fgxd_w0",
 		    /* i * 138 = ((i * 16 + i) * 4 + i) * 2 */
 		    "TXA",
 		    "ASL",
 		    "ASL",
 		    "ASL",
 		    "ASL",
-		    "ADC __asm_w0",
+		    "ADC fgxd_w0",
 		    "ASL",
 		    "ASL",
-		    "ADC __asm_w0",
+		    "ADC fgxd_w0",
 		    "ASL",
 		    "ADC #enemy",
 		    "TAX",
@@ -358,29 +363,21 @@ static int fgx_enemies(int *i, int end)
 		    "BMI @ed_drawn1",
 		    "CLC",
 		    "ADC #68",
-		    "STA _fcc_fpr2+2",
+		    "TAY",
 		    "INC fgxc_n",
-		    "LDA _fcc_fpr1",
-		    "SEC",
-		    "SBC #8",
-		    "STA _fcc_fpr1",
-		    "LDA _fcc_fpr2",
-		    "CLC",
-		    "ADC #136",
-		    "STA [_fcc_fpr1]",
-		    "LDY #2",
-		    "LDA _fcc_fpr2+2",
-		    "STA [_fcc_fpr1],Y",
-		    "LDY #4",
-		    "LDA _fcc_fpr4",
-		    "ORA fgxc_show",
-		    "STA [_fcc_fpr1],Y",
 		    "LDA _fcc_fpr6",
 		    "BIT _fcc_fpr4",
 		    "BPL *+5",
 		    "ORA #$0010",
-		    "LDY #6",
-		    "STA [_fcc_fpr1],Y",
+		    "PHA",
+		    "LDA _fcc_fpr4",
+		    "ORA fgxc_show",
+		    "PHA",
+		    "PHY",
+		    "LDA _fcc_fpr2",
+		    "CLC",
+		    "ADC #136",
+		    "PHA",
 		    "@ed_drawn1",
 		    "BRL @ed_drawn",
 		    "@ed_bailc",
@@ -432,46 +429,35 @@ static int fgx_enemies(int *i, int end)
 		    "CLC",
 		    "ADC #61",
 		    "@ed_two",
-		    "STA _fcc_fpr2+2",
+		    "TAY",
 		    "INC fgxc_n",
 		    "INC fgxc_n",
-		    "LDA _fcc_fpr1",
-		    "SEC",
-		    "SBC #16",
-		    "STA _fcc_fpr1",
-		    "LDA _fcc_fpr2",
-		    "CLC",
-		    "ADC #142",
-		    "STA [_fcc_fpr1]",
-		    "SEC",
-		    "SBC #12",
-		    "LDY #8",
-		    "STA [_fcc_fpr1],Y",
-		    "LDA _fcc_fpr2+2",
-		    "LDY #2",
-		    "STA [_fcc_fpr1],Y",
-		    "LDY #10",
-		    "STA [_fcc_fpr1],Y",
-		    "LDA _fcc_fpr4",
-		    "ORA fgxc_show",
-		    "LDY #12",
-		    "STA [_fcc_fpr1],Y",
 		    "LDA _fcc_fpr6",
 		    "BIT _fcc_fpr4",
 		    "BPL *+5",
 		    "ORA #$0010",
-		    "LDY #14",
-		    "STA [_fcc_fpr1],Y",
-		    "LDA _fcc_fpr4+2",
+		    "PHA",
+		    "LDA _fcc_fpr4",
 		    "ORA fgxc_show",
-		    "LDY #4",
-		    "STA [_fcc_fpr1],Y",
+		    "PHA",
+		    "PHY",
+		    "LDA _fcc_fpr2",
+		    "CLC",
+		    "ADC #130",
+		    "PHA",
 		    "LDA _fcc_fpr6",
 		    "BIT _fcc_fpr4+2",
 		    "BPL *+5",
 		    "ORA #$0010",
-		    "LDY #6",
-		    "STA [_fcc_fpr1],Y",
+		    "PHA",
+		    "LDA _fcc_fpr4+2",
+		    "ORA fgxc_show",
+		    "PHA",
+		    "PHY",
+		    "LDA _fcc_fpr2",
+		    "CLC",
+		    "ADC #142",
+		    "PHA",
 		    "LDA _fcc_fpr7+2",
 		    "BNE @ed_drawn",
 		    "@ed_low",
@@ -604,7 +590,7 @@ static int fgx_enemies(int *i, int end)
 		    "CMP #303",
 		    "BCC @ed_still",
 		    "@ed_gone",
-		    "LDX __asm_w0",
+		    "LDX fgxd_w0",
 		    "SEP #$20",
 		    "MX %10",
 		    "LDA #1",
@@ -769,21 +755,33 @@ static int fgx_enemies(int *i, int end)
 		    "REP #$20",
 		    "MX %00",
 		    "@ed_next",
-		    "INC __asm_w0",
+		    "INC fgxd_w0",
 		    "BRL @ed_lp",
 		    "@ed_out",
-		    "STY __asm_w2",
+		    "STY fgxd_w2",
+		    "TSC",
+		    "INC",
+		    "STA fgxc_p",
 		    "LDA _fcc_fpr1",
-		    "STA fgxc_p"
+		    "TCS ; fccstk back"
 		);
-		*i = __asm_w0;
-		if (__asm_w2 != 2)
-			return __asm_w2;
-	} while (fgx_enemy_sheet(*i) && ((__asm_w0 = *i), true));
+		*i = fgxd_w0;
+		if (fgxd_w2 != 2)
+			return fgxd_w2;
+	} while (fgx_enemy_sheet(*i) && ((fgxd_w0 = *i), true));
 	return 1;
 }
 #endif
 
+#if defined(__FGX__) && defined(TYR_CARD)
+/* JE_drawEnemy's loop, from the enemy fgx_enemies() stopped at.  Apart from it
+ * because it keeps sixteen words in registers, which saving and putting back
+ * takes as long as four enemies, and most calls never get here. */
+static void fgx_draw_enemies(int i, const int enemyOffset, int fgx_how)
+{
+	for (; fgx_how != 0; i++, fgx_how = i < enemyOffset ? fgx_enemies(&i, enemyOffset) : 0)
+	{
+#else
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
 {
 	TRACE(trace_ev("ENEMYGRP %d", enemyOffset));
@@ -791,12 +789,8 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
-#ifdef __FGX__
-#ifdef TYR_CARD
-		const int fgx_how = fgx_enemies(&i, enemyOffset);
-		if (fgx_how == 0)
-			break;
 #endif
+#ifdef __FGX__
 		FGX_SCAN(sd, i, enemyAvail, enemyOffset, "CMP #1", "BNE @sd_o");
 		if (i >= enemyOffset)
 			break;
@@ -1257,6 +1251,18 @@ draw_enemy_end:
 		;
 	}
 
+#if defined(__FGX__) && defined(TYR_CARD)
+}
+
+void JE_drawEnemy(int enemyOffset)
+{
+	int i = enemyOffset - 25, how;
+
+	player[0].x -= 25;
+	how = fgx_enemies(&i, enemyOffset);
+	if (how != 0)
+		fgx_draw_enemies(i, enemyOffset, how);
+#endif
 	player[0].x += 25;
 }
 
@@ -1264,22 +1270,22 @@ draw_enemy_end:
 /* The first enemy slot from i on that holds a live enemy (enemyAvail 0), or
  * 100 if none does: a byte scan through [dp],Y, as libc's memchr does, but
  * here so that no call into the shared libc is made per live enemy. */
-extern char *__asm_p0, *__asm_p1;
-extern int __asm_w0, __asm_w1, __asm_w2;
+extern char *fgxd_p0, *fgxd_p1;
+extern int fgxd_w0, fgxd_w1, fgxd_w2;
 
 static JE_integer fgx_next_live_enemy(JE_integer i)
 {
 	if (i >= 100)
 		return 100;
-	__asm_p0 = (char *)enemyAvail;
-	__asm_w0 = i;
+	fgxd_p0 = (char *)enemyAvail;
+	fgxd_w0 = i;
 	__asm(
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "STA _fcc_fpr0",
-	    "LDY __asm_w0",
+	    "LDY fgxd_w0",
 	    "SEP #$20",
 	    "MX %10",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "STA _fcc_fpr0+2",
 	    "@fne_lp",
 	    "LDA [_fcc_fpr0],Y",
@@ -1290,9 +1296,9 @@ static JE_integer fgx_next_live_enemy(JE_integer i)
 	    "@fne_out",
 	    "REP #$20",
 	    "MX %00",
-	    "STY __asm_w0"
+	    "STY fgxd_w0"
 	);
-	return __asm_w0;
+	return fgxd_w0;
 }
 
 /* The first enemy slot from i on whose enemy a plain player shot at (sx, sy)
@@ -1382,13 +1388,18 @@ static int fgx_live_pos;
 
 void fgx_live_rebuild(void)
 {
-	/* In assembly: the loop over all 100 slots was 1.3% of a demo. */
+	/* In assembly: the loop over all 100 slots was 1.3% of a demo.  Four free
+	 * ones, 1 each, are passed at once. */
 	__asm(
 	    "STZ _fcc_fpr5",           /* Y: 2 * the number listed */
 	    "LDA #enemy",
 	    "STA _fcc_fpr6",           /* &enemy[e], in the data bank */
 	    "LDX #0",                  /* X: e */
 	    "@lr_lp",
+	    "LDA enemyAvail,X",
+	    "AND enemyAvail+2,X",
+	    "CMP #$0101",
+	    "BEQ @lr_four",
 	    "LDA enemyAvail,X",
 	    "AND #$00FF",
 	    "BNE @lr_skip",
@@ -1408,6 +1419,19 @@ void fgx_live_rebuild(void)
 	    "INX",
 	    "CPX #100",
 	    "BCC @lr_lp",
+	    "BCS @lr_end",
+	    "@lr_four",
+	    "LDA _fcc_fpr6",
+	    "CLC",
+	    "ADC #552",
+	    "STA _fcc_fpr6",
+	    "INX",
+	    "INX",
+	    "INX",
+	    "INX",
+	    "CPX #100",                /* from past 96 it may read, not list, what follows */
+	    "BCC @lr_lp",
+	    "@lr_end",
 	    "LDA #100",
 	    "LDY _fcc_fpr5",
 	    "STA fgx_live_b,Y"         /* the end */
@@ -1424,26 +1448,26 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
 		fgx_live_rebuild();
 	if (i == 0)
 		fgx_live_pos = 0;
-	__asm_p0 = (char *)enemyAvail;
-	__asm_w0 = i;
-	__asm_w1 = sx;
-	__asm_w2 = sy;
-	__asm_p1 = (char *)(unsigned long)(fgx_live_pos * 2);
+	fgxd_p0 = (char *)enemyAvail;
+	fgxd_w0 = i;
+	fgxd_w1 = sx;
+	fgxd_w2 = sy;
+	fgxd_p1 = (char *)(unsigned long)(fgx_live_pos * 2);
 	__asm(
-	    "LDA __asm_w1",
+	    "LDA fgxd_w1",
 	    "STA _fcc_fpr2",           /* sx */
-	    "LDA __asm_w2",
+	    "LDA fgxd_w2",
 	    "STA _fcc_fpr2+2",         /* sy */
-	    "LDX __asm_p1",            /* X: 2 * the list position */
+	    "LDX fgxd_p1",            /* X: 2 * the list position */
 	    "@fh_lp",
 	    "LDA fgx_live_b,X",
-	    "CMP __asm_w0",
+	    "CMP fgxd_w0",
 	    "BCC @fh_next",            /* below i (100 is not: it ends the list) */
 	    "CMP #100",
 	    "BCS @fh_none",
 	    "STA _fcc_fpr4",           /* b */
 	    "CLC",
-	    "ADC __asm_p0",
+	    "ADC fgxd_p0",
 	    "TAY",
 	    "LDA: 0,Y",                /* enemyAvail[b], still 0? */
 	    "AND #$00FF",
@@ -1492,12 +1516,12 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
 	    "LDA #100",
 	    "STA _fcc_fpr4",
 	    "@fh_hit",
-	    "STX __asm_w1",            /* where the next call goes on from */
+	    "STX fgxd_w1",            /* where the next call goes on from */
 	    "LDA _fcc_fpr4",
-	    "STA __asm_w0"
+	    "STA fgxd_w0"
 	);
-	fgx_live_pos = __asm_w1 >> 1;
-	return __asm_w0;
+	fgx_live_pos = fgxd_w1 >> 1;
+	return fgxd_w0;
 }
 
 /* What the loop over the linked parts of an enemy that is hit does, below, or
@@ -1508,9 +1532,9 @@ static JE_integer fgx_next_hit_enemy(JE_integer i, int sx, int sy)
  * the data bank (as above); Y: its slot; four at a time. */
 static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byte iced)
 {
-	__asm_w0 = link;
-	__asm_w1 = filter | iced << 8;
-	__asm_w2 = ground;
+	fgxd_w0 = link;
+	fgxd_w1 = filter | iced << 8;
+	fgxd_w2 = ground;
 	__asm(
 	    "LDA #256",
 	    "STA _fcc_fpr0",           /* the least armorleft */
@@ -1519,7 +1543,7 @@ static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byt
 	    "SEP #$20",
 	    "MX %10",
 	    "@nl_lp",
-	    "LDA __asm_w0",
+	    "LDA fgxd_w0",
 	    "CMP |$0041,X",            /* linknum, 65; 138 bytes an enemy */
 	    "BEQ @nl_0",
 	    "CMP |$00CB,X",
@@ -1578,13 +1602,13 @@ static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byt
 	    "LDA enemyAvail,Y",
 	    "CMP #1",
 	    "BEQ @nl_next",
-	    "LDA __asm_w2",
+	    "LDA fgxd_w2",
 	    "BEQ @nl_bar",
 	    "LDA |$0074,X",            /* enemyground */
 	    "BEQ @nl_next",
-	    "LDA __asm_w1",
+	    "LDA fgxd_w1",
 	    "STA |$0061,X",            /* filter */
-	    "LDA __asm_w1+1",
+	    "LDA fgxd_w1+1",
 	    "BEQ @nl_next",
 	    "STA |$007C,X",            /* iced */
 	    "BNE @nl_next",
@@ -1617,9 +1641,9 @@ static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byt
 	    "REP #$20",
 	    "MX %00",
 	    "LDA _fcc_fpr0",
-	    "STA __asm_w0"
+	    "STA fgxd_w0"
 	);
-	return (unsigned int)__asm_w0;
+	return (unsigned int)fgxd_w0;
 }
 
 /* What fgx_shot_run found; a shot that goes on looks further from there. */
@@ -1682,8 +1706,8 @@ static int fgx_explosion_update(void)
 	fgx_ex_args[0] = explodeMove;
 	fgx_ex_args[1] = explosionFollowAmountX;
 	fgx_ex_args[2] = explosionFollowAmountY;
-	__asm_p0 = (char *)&explosions[0];
-	__asm_p1 = (char *)fgx_ex_args;
+	fgxd_p0 = (char *)&explosions[0];
+	fgxd_p1 = (char *)fgx_ex_args;
 	/* DBR is the explosions' bank, X a slot's address in it.  The scan reads
 	 * eight ttls at a time, up to seven slots past the end, so a hit is
 	 * checked against the end.  _fcc_fpr2: explodeMove,
@@ -1691,9 +1715,9 @@ static int fgx_explosion_update(void)
 	 * _fcc_fpr5: where the next one kept is noted.  y > 186 ends an
 	 * explosion undrawn. */
 	__asm(
-	    "LDA __asm_p1",
+	    "LDA fgxd_p1",
 	    "STA _fcc_fpr1",
-	    "LDA __asm_p1+2",
+	    "LDA fgxd_p1+2",
 	    "STA _fcc_fpr1+2",
 	    "LDA [_fcc_fpr1]",
 	    "STA _fcc_fpr2",
@@ -1703,7 +1727,7 @@ static int fgx_explosion_update(void)
 	    "LDY #4",
 	    "LDA [_fcc_fpr1],Y",
 	    "STA _fcc_fpr3",
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "TAX",
 	    "CLC",
 	    "ADC #2400",
@@ -1712,7 +1736,7 @@ static int fgx_explosion_update(void)
 	    "SEP #$20",
 	    "MX %10",
 	    "PHB",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "PHA",
 	    "PLB",
 	    "@xs_lp",
@@ -1845,9 +1869,9 @@ static int fgx_explosion_update(void)
 	    "SEC",
 	    "SBC _fcc_fpr3+2",
 	    "LSR",
-	    "STA __asm_w0"
+	    "STA fgxd_w0"
 	);
-	return __asm_w0;
+	return fgxd_w0;
 }
 
 #ifdef TYR_CARD
@@ -1856,9 +1880,9 @@ static int fgx_explosion_update(void)
  * path, fgx_card.c, without the call): the first it did not draw. */
 static int fgx_explosion_blit(int k, int n)
 {
-	__asm_p0 = (char *)FGX_EX_DRAW;
-	__asm_w0 = k * 2;
-	__asm_w1 = n * 2;
+	fgxd_p0 = (char *)FGX_EX_DRAW;
+	fgxd_w0 = k * 2;
+	fgxd_w1 = n * 2;
 	fc_m = explosionTransparent ? FGX_AVERAGE << 8 : FGX_COVER << 8;
 	__asm(
 	    "LDA fgxc_tiles",
@@ -1866,8 +1890,7 @@ static int fgx_explosion_blit(int k, int n)
 	    "LDA fgxc_tiles+2",
 	    "STA _fcc_fpr0+2",
 	    "LDA fgxc_p",
-	    "STA _fcc_fpr1",
-	    "LDA fgxc_p+2",
+	    "DEC",
 	    "STA _fcc_fpr1+2",
 	    "LDA fgxc_slots",
 	    "STA _fcc_fpr3",
@@ -1877,22 +1900,26 @@ static int fgx_explosion_blit(int k, int n)
 	    "STA _fcc_fpr4",
 	    "LDA fgxc_n",
 	    "STA _fcc_fpr4+2",
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "CLC",
-	    "ADC __asm_w1",
+	    "ADC fgxd_w1",
 	    "STA _fcc_fpr5+2",
-	    "LDA __asm_p0",
+	    "LDA fgxd_p0",
 	    "CLC",
-	    "ADC __asm_w0",
+	    "ADC fgxd_w0",
 	    "STA _fcc_fpr5",
 	    "SEP #$20",
 	    "MX %10",
 	    "PHB",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "PHA",
 	    "PLB",
 	    "REP #$20",
 	    "MX %00",
+	    "TSC",
+	    "STA _fcc_fpr1",
+	    "LDA _fcc_fpr1+2",
+	    "TCS ; fccstk away",
 	    "@xb_lp",
 	    "LDY _fcc_fpr5",
 	    "CPY _fcc_fpr5+2",
@@ -1912,44 +1939,42 @@ static int fgx_explosion_blit(int k, int n)
 	    "BEQ @xb_out",
 	    "STA _fcc_fpr2",
 	    "INC _fcc_fpr4+2",
-	    "LDA _fcc_fpr1",
-	    "SEC",
-	    "SBC #8",
-	    "STA _fcc_fpr1",
-	    "LDA |$0002,X",
-	    "CLC",
-	    "ADC #136",
-	    "STA [_fcc_fpr1]",
-	    "LDY #2",
-	    "LDA |$0004,X",
-	    "CLC",
-	    "ADC #80",
-	    "STA [_fcc_fpr1],Y",
-	    "LDY #4",
-	    "LDA _fcc_fpr2",
-	    "ORA _fcc_fpr3+2",
-	    "STA [_fcc_fpr1],Y",
-	    "LDY #6",
 	    "LDA _fcc_fpr4",
 	    "BIT _fcc_fpr2",
 	    "BPL *+5",
 	    "ORA #$0010",
-	    "STA [_fcc_fpr1],Y",
+	    "PHA",
+	    "LDA _fcc_fpr2",
+	    "ORA _fcc_fpr3+2",
+	    "PHA",
+	    "LDA |$0004,X",
+	    "CLC",
+	    "ADC #80",
+	    "PHA",
+	    "LDA |$0002,X",
+	    "CLC",
+	    "ADC #136",
+	    "PHA",
 	    "INC _fcc_fpr5",
 	    "INC _fcc_fpr5",
 	    "BRA @xb_lp",
 	    "@xb_out",
-	    "PLB",
+	    "TSC",
+	    "INC",
+	    "STA _fcc_fpr1+2",
 	    "LDA _fcc_fpr1",
+	    "TCS ; fccstk back",
+	    "PLB",
+	    "LDA _fcc_fpr1+2",
 	    "STA fgxc_p",
 	    "LDA _fcc_fpr4+2",
 	    "STA fgxc_n",
 	    "LDA _fcc_fpr5",
 	    "SEC",
-	    "SBC __asm_p0",
-	    "STA __asm_w0"
+	    "SBC fgxd_p0",
+	    "STA fgxd_w0"
 	);
-	return __asm_w0 / 2;
+	return fgxd_w0 / 2;
 }
 #endif
 #endif

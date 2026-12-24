@@ -21,7 +21,8 @@
 #include "fgx_card.h"
 #endif
 #ifdef __FGX__
-extern char *__asm_p0;
+extern char *fgxd_p0;
+extern int fgxd_w0;
 #endif
 
 #include "backgrnd.h"
@@ -3842,8 +3843,8 @@ redo:
 #ifdef __FGX__
 				/* X: this_player, in the data bank; old_x and old_y are 20
 				 * ints each, one after the other. */
-				__asm_p0 = (char *)&this_player->old_x[0];
-				__asm("LDX __asm_p0", "LDY #19",
+				fgxd_p0 = (char *)&this_player->old_x[0];
+				__asm("LDX fgxd_p0", "LDY #19",
 				    "@ox_l", "LDA |$0002,X", "STA |$0000,X", "LDA |$002A,X", "STA |$0028,X",
 				    "INX", "INX", "DEY", "BNE @ox_l");
 #else
@@ -4522,6 +4523,20 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 
 	for (int z = 0; z < 100; z++)
 	{
+#ifdef __FGX__
+		/* on to the next slot in use, four free ones (1 each) at a time */
+		fgxd_w0 = z;
+		__asm("LDX fgxd_w0",
+		    "@cl_l", "CPX #100", "BCS @cl_o",
+		    "LDA enemyAvail,X", "AND enemyAvail+2,X", "CMP #$0101", "BNE @cl_f",
+		    "INX", "INX", "INX", "INX", "BNE @cl_l",
+		    "@cl_f", "LDA enemyAvail,X", "AND #$00FF", "CMP #1", "BNE @cl_o",
+		    "INX", "BNE @cl_l",
+		    "@cl_o", "STX fgxd_w0");
+		z = fgxd_w0;
+		if (z >= 100)
+			break;
+#endif
 		if (enemyAvail[z] != 1)
 		{
 			/* One pointer for the enemy: fcc rebuilt &enemy[z] (z * 138)

@@ -841,8 +841,8 @@ void JE_doSpecialShot(JE_byte playerNum, uint *armor, uint *shield)
 /* The first explosion slot whose ttl is 0, or MAX_EXPLOSIONS: a strided
  * byte scan, as tyrian2.c's fgx_explosion_update (which checks the 12-byte
  * layout of Explosion on its first call, before any explosion exists). */
-extern char *__asm_p0;
-extern int __asm_w0, __asm_w1;
+extern char *fgxd_p0;
+extern int fgxd_w0, fgxd_w1;
 
 /* From fgx_ex_free on: no slot before it is free.  Slots are only freed by
  * fgx_explosion_update and the clear at a level's start (tyrian2.c), which
@@ -853,15 +853,15 @@ static int fgx_first_free_explosion(void)
 {
 	if (fgx_ex_free >= MAX_EXPLOSIONS)
 		return MAX_EXPLOSIONS;
-	__asm_p0 = (char *)&explosions[fgx_ex_free];
-	__asm_w0 = fgx_ex_free;
+	fgxd_p0 = (char *)&explosions[fgx_ex_free];
+	fgxd_w0 = fgx_ex_free;
 	__asm(
-	    "LDY __asm_w0",
-	    "LDX __asm_p0",
+	    "LDY fgxd_w0",
+	    "LDX fgxd_p0",
 	    "SEP #$20",
 	    "MX %10",
 	    "PHB",
-	    "LDA __asm_p0+2",
+	    "LDA fgxd_p0+2",
 	    "PHA",
 	    "PLB",
 	    "@ff_lp",
@@ -882,10 +882,10 @@ static int fgx_first_free_explosion(void)
 	    "PLB",
 	    "REP #$20",
 	    "MX %00",
-	    "STY __asm_w0"
+	    "STY fgxd_w0"
 	);
-	fgx_ex_free = __asm_w0;
-	return __asm_w0;
+	fgx_ex_free = fgxd_w0;
+	return fgxd_w0;
 }
 #endif
 
@@ -1283,88 +1283,72 @@ static int fgx_sp_update(void)
 		    (const char *)&superpixels[0].y - e != 2 ||
 		    (const char *)&superpixels[0].z - e != 4 ||
 		    (const char *)&superpixels[0].delta_x - e != 6 ||
-		    (const char *)&superpixels[0].delta_y - e != 8)
+		    (const char *)&superpixels[0].delta_y - e != 8 ||
+		    ((unsigned long)e >> 16) != ((unsigned long)(const char *)&fgx_sp_draw[0] >> 16))
 		{
 			fprintf(stderr, "tyrian: superpixel_type is not laid out as fgx_sp_update expects\n");
 			exit(1);
 		}
 		checked = true;
 	}
-	__asm_p0 = (char *)&superpixels[0];
+	/* X: the slot's offset, from the last down; Y: its number.  superpixels is
+	 * in the data bank.  Most are not in use, so four are looked at at once. */
 	__asm(
 	    "STZ _fcc_fpr5",           /* 2 * the number kept */
-	    "LDA __asm_p0",
-	    "STA _fcc_fpr0",
-	    "LDA __asm_p0+2",
-	    "STA _fcc_fpr0+2",
-	    "LDX #100",                /* X: the slot, MAX_SUPERPIXELS - 1 */
-	    "LDY #1200",               /* Y: its byte offset */
+	    "LDX #1200",
+	    "LDY #100",                /* MAX_SUPERPIXELS - 1 */
 	    "@ss_lp",
-	    "INY",
-	    "INY",
-	    "INY",
-	    "INY",
-	    "LDA [_fcc_fpr0],Y",       /* z */
-	    "BNE @ss_live",
-	    "DEX",
-	    "BMI @ss_out",
-	    "TYA",
-	    "SEC",
-	    "SBC #16",                 /* back to the previous slot's x */
-	    "TAY",
-	    "BRA @ss_lp",
-	    "@ss_live",
-	    "DEC",
-	    "STA [_fcc_fpr0],Y",       /* z-- */
-	    "INY",
-	    "INY",
-	    "LDA [_fcc_fpr0],Y",       /* delta_x */
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "CLC",
-	    "ADC [_fcc_fpr0],Y",
-	    "STA [_fcc_fpr0],Y",       /* x += delta_x */
-	    "TYA",
-	    "CLC",
-	    "ADC #8",
-	    "TAY",
-	    "LDA [_fcc_fpr0],Y",       /* delta_y */
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "DEY",
-	    "CLC",
-	    "ADC [_fcc_fpr0],Y",
-	    "STA [_fcc_fpr0],Y",       /* y += delta_y */
+	    "CPY #3",
+	    "BCC @ss_one",
+	    "LDA superpixels+4,X",     /* z */
+	    "ORA superpixels-8,X",
+	    "ORA superpixels-20,X",
+	    "ORA superpixels-32,X",
+	    "BNE @ss_one",
 	    "TXA",
-	    "PHX",
+	    "SEC",
+	    "SBC #48",
+	    "TAX",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "DEY",
+	    "BPL @ss_lp",
+	    "BMI @ss_out",
+	    "@ss_one",
+	    "LDA superpixels+4,X",
+	    "BEQ @ss_next",
+	    "DEC",
+	    "STA superpixels+4,X",     /* z-- */
+	    "LDA superpixels,X",
+	    "CLC",
+	    "ADC superpixels+6,X",
+	    "STA superpixels,X",       /* x += delta_x */
+	    "LDA superpixels+2,X",
+	    "CLC",
+	    "ADC superpixels+8,X",
+	    "STA superpixels+2,X",     /* y += delta_y */
+	    "TYA",
+	    "STX _fcc_fpr4",
 	    "LDX _fcc_fpr5",
 	    "STA fgx_sp_draw,X",
 	    "INX",
 	    "INX",
 	    "STX _fcc_fpr5",
-	    "PLX",
-	    "DEY",
-	    "DEY",                     /* back to this slot's x */
-	    "DEX",
-	    "BMI @ss_out",
-	    "TYA",
+	    "LDX _fcc_fpr4",
+	    "@ss_next",
+	    "TXA",
 	    "SEC",
-	    "SBC #12",                 /* the previous slot's x */
-	    "TAY",
-	    "BRA @ss_lp",
+	    "SBC #12",
+	    "TAX",
+	    "DEY",
+	    "BPL @ss_lp",
 	    "@ss_out",
 	    "LDA _fcc_fpr5",
 	    "LSR",
-	    "STA __asm_w0"
+	    "STA fgxd_w0"
 	);
-	return __asm_w0;
+	return fgxd_w0;
 }
 #endif
 

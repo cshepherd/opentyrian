@@ -53,6 +53,10 @@
 
 #include "SDL.h"
 
+#if defined(__FGX__) && defined(TYR_CARD)
+#include "fgx_card.h"
+#endif
+
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -789,6 +793,11 @@ void setupMenu(void)
 
 int main(int argc, char *argv[])
 {
+#if defined(__FGX__) && defined(TYR_CARD)
+	char card_room[FGX_CARD_ROOM];
+
+	fgx_card_room = card_room;
+#endif
 	TRACE_CTL(trace_init());
 #ifdef __FGX__
 	fgx_far_init();

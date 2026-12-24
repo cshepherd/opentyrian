@@ -9,7 +9,9 @@ is OpenTyrian's own and still works.
 
 - FGX with [#91](https://github.com/flux-gs/fgx/pull/91), its C compiler's fixes
   and the call the sound is played from, and
-  [#92](https://github.com/flux-gs/fgx/pull/92), the build target.
+  [#92](https://github.com/flux-gs/fgx/pull/92), the build target, and
+  the compiler work after them: `--dp`, and a `stack_check.py` that knows
+  `; fccstk away`.
 - An A2FPGA card (A2N20v2-GS) with the gateware of
   [#90](https://github.com/flux-gs/fgx/pull/90).
 - 7 MB of memory, and an accelerator. An estimate from a 10 MHz machine's
@@ -37,6 +39,24 @@ slowly.
 `-S` is the slot of a SNES MAX with a pad; without it the keyboard plays. `-s`
 is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
 has no stars here.
+
+## The direct page and the stack
+
+Three things here are not what C would do by itself.
+
+- The game's busiest globals are in its direct page: the list is
+  `src/userland/tyrian/dp.list` in FGX, chosen from a profile. A pointer there is
+  read through without being copied first.
+- The card's sprite table is in bank 0, in room `main()` has on its stack. The
+  loops that draw point the stack pointer into it and push a sprite in four
+  `PHA`s (`fgx_card.h`). An interrupt meanwhile pushes below the last sprite,
+  where there is nothing yet.
+- It is sent with the stack pointer walking up the table and the direct page on
+  the card's I/O: `PLA / STA $BC`, two bytes in nine clocks, with interrupts off
+  for 64 bytes at a time (`io_table`, `fgx_card.c`).
+
+So nothing in those loops may call, or use `n,S`; FGX's `stack_check.py` sees to
+it.
 
 ## What is where
 
