@@ -26,3 +26,5 @@ They are for zsh and macOS, with MAME built from FGX's tree and the patches in
   picture is of and counts the pixels that differ, `cmp.py` runs it, `sum.py`
   adds up.
 - `pcfn.py TAG`: a profile by function.
+- `bankmap.py LD_DIR FILE`: which banks MAME's FGX gave the game's code. They
+  move when a library changes size; the rest go by `TYR_BANK` in `env.sh`.

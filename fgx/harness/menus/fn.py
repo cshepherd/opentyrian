@@ -2,7 +2,7 @@ import os,struct,bisect,sys
 from collections import defaultdict
 sys.path.insert(0,os.environ['TYR_HARNESS']);import hwprof
 S=os.environ['TYR_WORK']+'/';segs=hwprof.segments(S+'ld_'+sys.argv[2])
-bank={0x70:'seg0',0x71:'seg2',0x72:'seg3',0x73:'seg4',0x74:'seg5',0x75:'seg6',0x76:'seg7'};A=defaultdict(lambda:[0]*5)
+bank={int(os.environ.get('TYR_BANK','70'),16)+i:s for i,s in enumerate(('seg0','seg2','seg3','seg4','seg5','seg6','seg7'))};A=defaultdict(lambda:[0]*5)
 for r in struct.iter_unpack('<14I',open(sys.argv[1]+'.bin','rb').read()):
     b=r[0]>>16
     if b in bank:

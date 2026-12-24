@@ -10,5 +10,7 @@ TYR_BUILD=$TYR_SRC/../fgx-tyrian    # the FGX checkout that builds the game
 TYR_DATA=$TYR_SRC/../tyrian21       # Tyrian 2.1's own files
 TYR_WORK=/tmp/tyr                   # images, builds and results; setup.sh makes it
 TYR_PROFILE=$TYR_WORK/profile       # a profile from a real machine, for cache/cfit.py and its like
+TYR_BANK=6e                         # where FGX in MAME loads the game's first code segment, hex; it moves
+                                    # when the libraries change size: bankmap.py LD_DIR GSCACHE_FILE says
 [ -f "$TYR_HARNESS/env.local.sh" ] && . "$TYR_HARNESS/env.local.sh"
-export TYR_HARNESS TYR_SRC TYR_FGX TYR_BUILD TYR_DATA TYR_WORK TYR_PROFILE
+export TYR_HARNESS TYR_SRC TYR_FGX TYR_BUILD TYR_DATA TYR_WORK TYR_PROFILE TYR_BANK

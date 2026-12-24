@@ -14,7 +14,7 @@ for f in glob.glob(ld+'/seg*_Output.txt'):
         m=re.search(r'\| *([0-9A-F]{2})/([0-9A-F]{4}) ',l); t=p[-1].strip()
         if not m: continue
         if t.startswith('@') : lab.setdefault(t.split()[0],(re.search(r'seg(\d)',f.split('/')[-1])[1],int(m[2],16)))
-bk={'0':0x70,'2':0x71,'3':0x72,'4':0x73,'5':0x74,'6':0x75,'7':0x76}
+bk={s:int(os.environ.get('TYR_BANK','70'),16)+i for i,s in enumerate('0234567')}
 lo=lab['@tick'];hi=lab['@in']; b=bk[lo[0]]
 R=[r for r in struct.iter_unpack('<14I',open(S+'place/gss_%s%s.bin'%(tag,n),'rb').read()) if r[0]>>16==b and lo[1]<=r[0]&65535<hi[1]]
 at={r[0]&65535:r for r in R}

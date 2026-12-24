@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """model.py LD_DIR SPLIT_DIR TRACE OUT -- what place.c needs: the units of a
 link (names, sizes, order in each bank) and a GSTRACE recording with every
-code run given as unit + offset.  MAME puts segment 0 in bank $70 and segment
-n in $6F + n (the data segment is the last but one of the banks it asks for)."""
+code run given as unit + offset.  MAME puts segment 0 in bank $TYR_BANK and segment
+n in the one before + n (the data segment is the last but one of the banks it asks for)."""
 import bisect, glob, os, re, struct, sys
 from collections import Counter
 ld, split, trace, out = sys.argv[1:5]
-SEG = {0x70: 0, 0x71: 2, 0x72: 3, 0x73: 4, 0x74: 5, 0x75: 6, 0x76: 7}
+SEG = {int(os.environ.get('TYR_BANK','70'),16) + i: s for i, s in enumerate((0, 2, 3, 4, 5, 6, 7))}
 def sect(p):
     for ln in open(p, errors="replace"):
         t = ln.split()

@@ -2,7 +2,7 @@
 import json, os, re, sys, bisect
 from collections import Counter
 LD = os.environ.get("LD_DIR") or os.environ['TYR_BUILD']+'/tools/tyrian-fgx2/dyn.ld'
-BM = {0x70:"seg0",0x71:"seg2",0x72:"seg3",0x73:"seg4",0x74:"seg5",0x75:"seg6",0x76:"seg7"}
+BM = {int(os.environ.get('TYR_BANK','70'),16)+i:s for i,s in enumerate(('seg0','seg2','seg3','seg4','seg5','seg6','seg7'))}
 def load(seg):
     rows = []; func = None; cur = None
     for ln in open(os.path.join(LD, seg + "_Output.txt"), errors="replace"):

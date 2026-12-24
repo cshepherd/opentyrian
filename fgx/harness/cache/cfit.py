@@ -1,8 +1,8 @@
-import io,contextlib,struct
+import io,os,contextlib,struct
 with contextlib.redirect_stdout(io.StringIO()): exec(open('cold.py').read())
 b=open(D+'cache_1.bin','rb').read();R=list(struct.iter_unpack('<14I',b))
 assert len(b)%56==0
-bank={0x70:'seg0',0x71:'seg2',0x72:'seg3',0x73:'seg4',0x74:'seg5',0x75:'seg6',0x76:'seg7'}
+bank={int(os.environ.get('TYR_BANK','70'),16)+i:s for i,s in enumerate(('seg0','seg2','seg3','seg4','seg5','seg6','seg7'))}
 G=defaultdict(lambda:[0]*14)
 for r in R:
     s=bank.get(r[0]>>16);k=name(s,r[0]&0xffff) if s else '%02X'%(r[0]>>16)
