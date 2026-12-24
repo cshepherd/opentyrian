@@ -7,15 +7,15 @@ is OpenTyrian's own and still works.
 
 ## What it needs
 
-- FGX with [#91](https://github.com/flux-gs/fgx/pull/91), its C compiler's fixes
-  and the call the sound is played from, and
-  [#92](https://github.com/flux-gs/fgx/pull/92), the build target, and
-  the compiler work after them: `--dp`, and a `stack_check.py` that knows
-  `; fccstk away`.
+- FGX with [#92](https://github.com/flux-gs/fgx/pull/92), the build target. It
+  holds the others the game needs:
+  [#91](https://github.com/flux-gs/fgx/pull/91), the C compiler's fixes and the
+  call the sound is played from, and
+  [#94](https://github.com/flux-gs/fgx/pull/94), globals in the direct page.
 - An A2FPGA card (A2N20v2-GS) with the gateware of
   [#90](https://github.com/flux-gs/fgx/pull/90).
 - 7 MB of memory, and an accelerator. An estimate from a 10 MHz machine's
-  profile is 90 to 97% of the game's full speed at 16 MHz, by level.
+  profile is 95 to 99% of the game's full speed at 16 MHz, by level.
 - The files of Tyrian 2.1, which is freeware and is not here.
 
 ## Building it
