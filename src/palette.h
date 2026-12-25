@@ -30,7 +30,10 @@ extern Palette palettes[23];
 #endif
 extern size_t palettesCount;
 
-extern Uint32 rgb_palette[256], yuv_palette[256];
+extern Uint32 rgb_palette[256];
+#ifndef __FGX__
+extern Uint32 yuv_palette[256];
+#endif
 
 extern Palette colors; // TODO: get rid of this
 

@@ -32,7 +32,13 @@
 #include <assert.h>
 #include <stdlib.h>
 
+#ifdef __FGX__
+/* Only the desktop's scalers read the YUV colours. */
+#define SET_YUV(i)
+#else
+#define SET_YUV(i) yuv_palette[i] = rgb_to_yuv(palette[i].r, palette[i].g, palette[i].b)
 static Uint32 rgb_to_yuv(int r, int g, int b);
+#endif
 
 #ifdef __FGX__
 Palette *palettes;
@@ -44,7 +50,10 @@ Palette palettes[23];
 size_t palettesCount = 0;
 
 static Palette palette;
-Uint32 rgb_palette[256], yuv_palette[256];
+Uint32 rgb_palette[256];
+#ifndef __FGX__
+Uint32 yuv_palette[256];
+#endif
 
 Palette colors;
 
@@ -102,7 +111,7 @@ void set_palette(Palette colors, unsigned int first_color, unsigned int last_col
 	{
 		palette[i] = colors[i];
 		rgb_palette[i] = SDL_MapRGB(main_window_tex_format, palette[i].r, palette[i].g, palette[i].b);
-		yuv_palette[i] = rgb_to_yuv(palette[i].r, palette[i].g, palette[i].b);
+		SET_YUV(i);
 	}
 }
 
@@ -116,7 +125,7 @@ void set_colors(SDL_Color color, unsigned int first_color, unsigned int last_col
 	{
 		palette[i] = color;
 		rgb_palette[i] = SDL_MapRGB(main_window_tex_format, palette[i].r, palette[i].g, palette[i].b);
-		yuv_palette[i] = rgb_to_yuv(palette[i].r, palette[i].g, palette[i].b);
+		SET_YUV(i);
 	}
 }
 
@@ -163,7 +172,7 @@ void step_fade_palette(int diff[256][3], int steps, unsigned int first_color, un
 		palette[i].b += delta[2];
 		
 		rgb_palette[i] = SDL_MapRGB(main_window_tex_format, palette[i].r, palette[i].g, palette[i].b);
-		yuv_palette[i] = rgb_to_yuv(palette[i].r, palette[i].g, palette[i].b);
+		SET_YUV(i);
 	}
 }
 #endif
@@ -282,6 +291,7 @@ void fade_white(int steps)
 	fade_solid(white, steps, 0, 255);
 }
 
+#ifndef __FGX__
 static Uint32 rgb_to_yuv(int r, int g, int b)
 {
 	int y = (r + g + b) >> 2,
@@ -289,3 +299,4 @@ static Uint32 rgb_to_yuv(int r, int g, int b)
 	    v = 128 + ((-r + 2 * g - b) >> 3);
 	return (y << 16) + (u << 8) + v;
 }
+#endif
