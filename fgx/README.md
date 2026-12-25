@@ -54,6 +54,9 @@ and a number of their own:
 `--net HOST:PORT` and `--net-port` are for ports other than UDP 1333. Player 1
 picks the episode. The machines go in step, a move sent and one received every
 tick, so both run at the slower one's pace; a pause or the menu stops both.
+FGX has a short way for the game's packets (`SO_DIRECT`), without which the
+network takes more of an accelerated IIgs than the game does; the game asks for it
+and does without if it is not there.
 
 ## The direct page and the stack
 

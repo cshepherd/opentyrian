@@ -10,7 +10,9 @@ program at this end can be told where to send:
     desktop:   --net 127.0.0.1:2333 --net-port 1334
 
 --delay MS and --jitter MS hold back and --loss PERCENT drops the game's packets,
-each way.  --log FILE: a line a packet of theirs: time, way, length, first four bytes."""
+each way.  --noise HZ sends every MAME, in turn, a ping, a datagram for a port
+nobody has and a broadcast.  --echo PORT gives back at that port what begins with
+an E.  --log FILE: a line a packet of theirs: time, way, length, first four bytes."""
 import argparse, heapq, random, select, signal, socket, struct, sys, time
 
 a = argparse.ArgumentParser()
@@ -20,6 +22,8 @@ a.add_argument('--delay', type=float, default=0)
 a.add_argument('--jitter', type=float, default=0)
 a.add_argument('--loss', type=float, default=0)
 a.add_argument('--seed', type=int, default=1)
+a.add_argument('--noise', type=float, default=0)
+a.add_argument('--echo', type=int, default=0)
 a.add_argument('--log')
 o = a.parse_args()
 rnd = random.Random(o.seed)
@@ -71,6 +75,19 @@ def later(way, data, act):
         return
     n += 1
     heapq.heappush(held, (time.monotonic() + (o.delay + rnd.random() * o.jitter) / 1000, n, act))
+
+
+def noise(k):
+    for mac in list(ends):
+        if mac not in addrs:
+            continue
+        if k % 3 == 0:
+            q = b'\x08\0\0\0' + struct.pack('>HH', 7, k & 0xFFFF) + bytes(range(56))
+            frame(mac, 0x800, ip(HOST, addrs[mac], 1, q[:2] + struct.pack('>H', cksum(q)) + q[4:]))
+        elif k % 3 == 1:
+            frame(mac, 0x800, udp(HOST, addrs[mac], 999, 9, b'nobody has this port' * (1 + k % 40)))
+        else:
+            wire.sendto(b'\xff' * 6 + HMAC + b'\x08\0' + udp(HOST, b'\xff' * 4, 999, 9, b'to all'), ends[mac])
 
 
 def dhcp(mac, m):
@@ -127,6 +144,9 @@ def from_mame(f, end):
             dhcp(mac, q[8:ln])
         elif to == HOST:
             to_host(mac, src, sp, dp, q[8:ln])
+    elif kind == b'\x08\0' and b[9] == 1 and b[16:20] == HOST and b[20] == 0:
+        global pongs
+        pongs += 1
     elif kind == b'\x08\0' and b[9] == 1 and b[16:20] == HOST and b[20] == 8:
         q = b[20:struct.unpack('>H', b[2:4])[0]]
         q = b'\0\0\0\0' + q[4:]
@@ -134,15 +154,30 @@ def from_mame(f, end):
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+echo = None
+if o.echo:
+    echo = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    echo.bind(('127.0.0.1', o.echo))
+noises, next_noise = 0, time.monotonic()
+pongs = 0
 try:
     while True:
         t = max(0, held[0][0] - time.monotonic()) if held else 1
-        for s in select.select([wire] + [v[0] for v in back.values()], [], [], t)[0]:
+        if o.noise:
+            if time.monotonic() >= next_noise:
+                noise(noises)
+                noises += 1
+                next_noise += 1 / o.noise
+            t = min(t, max(0, next_noise - time.monotonic()))
+        for s in select.select([wire] + ([echo] if echo else []) + [v[0] for v in back.values()], [], [], t)[0]:
             try:
                 d, who = s.recvfrom(2048)
             except ConnectionError:
                 continue
-            if s is wire:
+            if s is echo:
+                if d[:1] == b'E':
+                    echo.sendto(d, who)
+            elif s is wire:
                 from_mame(d, who)
             else:
                 _, mac, sp = back[s.fileno()]
@@ -150,4 +185,4 @@ try:
         while held and held[0][0] <= time.monotonic():
             heapq.heappop(held)[2]()
 finally:
-    print(count, flush=True)
+    print(count, '%d noises, %d pings answered' % (noises, pongs), flush=True)

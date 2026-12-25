@@ -19,6 +19,10 @@ and this machine, and can delay and lose the game's packets. `MAME_NET` in
   `kprof.py` say where, the kernel and the network stack included.
 - `hwcost.py`: the same from a `GSCACHE=file` run with `GUEST=TYR_PROF=1`, as it
   would be on a TransWarp GS: MAME does not charge for cache misses.
+- `hwsum.py`: that, by what it is for.
+- `bench.sh OUT N [SWITCH OPTIONS]`: datagrams alone, through FGX's stack and with
+  SO_DIRECT, timed and compared. `netbench.c` wants a place in FGX as
+  `src/userland/netbench/` and a row in its `tools/ninja/manifest.json`.
 - `peer.sh`: the desktop end alone; two of them play each other.
 - `two.sh TAG OUT TICKS`: two IIgses, against each other.
 - `GUEST=TYR_ASK=60:P_P,160:X_X`: the IIgs's player pauses at tick 60 and

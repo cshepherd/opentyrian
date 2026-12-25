@@ -106,8 +106,30 @@ static bool lost(void)
 	       errno == EHOSTDOWN || errno == EHOSTUNREACH || errno == EINTR;
 }
 
+#ifdef SO_DIRECT
+/* FGX: an Uthernet II can take this socket's packets past the network stack,
+ * whose code costs an accelerated IIgs 30 ms a tick, most of it in cache misses.
+ * It wants the opponent's Ethernet address first, which the first packets bring;
+ * on another card, or an FGX before it, all goes on as it did. */
+static void go_direct(int fd)
+{
+	static bool settled = false;
+	static unsigned sent = 0;
+	int on = 1;
+
+	if (settled || (++sent & 7) != 0)
+		return;
+	settled = setsockopt(fd, SOL_SOCKET, SO_DIRECT, (char *)&on, sizeof(on)) == 0 ||
+	          errno != EWOULDBLOCK;
+}
+#else
+#define go_direct(fd)
+#endif
+
 int SDLNet_UDP_Send(UDPsocket sock, int channel, UDPpacket *packet)
 {
+	go_direct(sock->fd);
+
 	int n = send(sock->fd, (char *)packet->data, packet->len, MSG_DONTWAIT);
 
 	(void)channel;
