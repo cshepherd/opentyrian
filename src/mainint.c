@@ -3289,6 +3289,14 @@ void JE_pauseGame(void)
 	mouseSetRelative(true);
 }
 
+/* M_PI and its kin as floats, for the linked ships' gun: on FGX a double's
+ * operation is 1 to 2 ms.  Each is the first float above the double, so a float
+ * is below the one just when it is below the other (tried with all of them). */
+#define GUN_PI_2  1.5707964f
+#define GUN_PI    3.1415927f
+#define GUN_3PI_2 4.712389f
+#define GUN_2PI   6.2831855f
+
 void JE_playerMovement(Player *this_player,
                        JE_byte inputDevice,
                        JE_byte playerNum_,
@@ -3698,23 +3706,23 @@ redo:
 
 						// The mouse's are unsigned, and with a 16-bit int so is a difference with them.
 						if (abs(this_player->x - *mouseX_) > abs(this_player->y - *mouseY_))
-							tempR = ((int)(this_player->x - *mouseX_) > 0) ? M_PI_2 : (M_PI + M_PI_2);
+							tempR = ((int)(this_player->x - *mouseX_) > 0) ? GUN_PI_2 : GUN_3PI_2;
 						else
-							tempR = ((int)(this_player->y - *mouseY_) > 0) ? 0 : M_PI;
+							tempR = ((int)(this_player->y - *mouseY_) > 0) ? 0.0f : GUN_PI;
 
 						if (fabsf(linkGunDirec - tempR) < 0.3f)
 							linkGunDirec = tempR;
 						else if (linkGunDirec < tempR && linkGunDirec - tempR > -3.24f)
 							linkGunDirec += 0.2f;
-						else if (linkGunDirec - tempR < M_PI)
+						else if (linkGunDirec - tempR < GUN_PI)
 							linkGunDirec -= 0.2f;
 						else
 							linkGunDirec += 0.2f;
 					}
 
-					if (linkGunDirec >= (2 * M_PI))
+					if (linkGunDirec >= GUN_2PI)
 						linkGunDirec -= (2 * M_PI);
-					else if (linkGunDirec < 0)
+					else if (linkGunDirec < 0.0f)
 						linkGunDirec += (2 * M_PI);
 				}
 				else if (!galagaMode)
@@ -3870,13 +3878,15 @@ redo:
 			this_player->x_velocity = player[0].x_velocity;
 			this_player->y_velocity = 4;
 
+			const LinkGun *const gun = link_gun(linkGunDirec);
+
 			// turret direction marker/shield
 			shotMultiPos[SHOT_MISC] = 0;
-			b = player_shot_create(0, SHOT_MISC, this_player->x + 1 + roundf(sinf(linkGunDirec + 0.2f) * 26), this_player->y + roundf(cosf(linkGunDirec + 0.2f) * 26), *mouseX_, *mouseY_, 148, playerNum_);
+			b = player_shot_create(0, SHOT_MISC, this_player->x + gun->markerX[0], this_player->y + gun->markerY[0], *mouseX_, *mouseY_, 148, playerNum_);
 			shotMultiPos[SHOT_MISC] = 0;
-			b = player_shot_create(0, SHOT_MISC, this_player->x + 1 + roundf(sinf(linkGunDirec - 0.2f) * 26), this_player->y + roundf(cosf(linkGunDirec - 0.2f) * 26), *mouseX_, *mouseY_, 148, playerNum_);
+			b = player_shot_create(0, SHOT_MISC, this_player->x + gun->markerX[1], this_player->y + gun->markerY[1], *mouseX_, *mouseY_, 148, playerNum_);
 			shotMultiPos[SHOT_MISC] = 0;
-			b = player_shot_create(0, SHOT_MISC, this_player->x + 1 + roundf(sinf(linkGunDirec) * 26), this_player->y + roundf(cosf(linkGunDirec) * 26), *mouseX_, *mouseY_, 147, playerNum_);
+			b = player_shot_create(0, SHOT_MISC, this_player->x + gun->markerX[2], this_player->y + gun->markerY[2], *mouseX_, *mouseY_, 147, playerNum_);
 
 			if (shotRepeat[SHOT_REAR] > 0)
 			{
@@ -3885,7 +3895,7 @@ redo:
 			else if (button[1-1])
 			{
 				shotMultiPos[SHOT_REAR] = 0;
-				b = player_shot_create(0, SHOT_REAR, this_player->x + 1 + roundf(sinf(linkGunDirec) * 20), this_player->y + roundf(cosf(linkGunDirec) * 20), *mouseX_, *mouseY_, linkGunWeapons[this_player->items.weapon[REAR_WEAPON].id-1], playerNum_);
+				b = player_shot_create(0, SHOT_REAR, this_player->x + gun->muzzleX, this_player->y + gun->muzzleY, *mouseX_, *mouseY_, linkGunWeapons[this_player->items.weapon[REAR_WEAPON].id-1], playerNum_);
 				player_shot_set_direction(b, this_player->items.weapon[REAR_WEAPON].id, linkGunDirec);
 			}
 		}

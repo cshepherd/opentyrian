@@ -6,7 +6,7 @@ def ticks(p):
         w = l.split()
         if not l.startswith(' '):
             t = int(w[0]); r[t] = [l]
-        elif w[0] in ('2', 'w') or w[0][0] == 's' and w[1][0] == 'a' and w[-1][0] == 't':
+        elif w and w[0] != 'k' and not w[-1].startswith('g'):
             r[t].append(l)
     return r
 a, b = map(ticks, sys.argv[1:3])

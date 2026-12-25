@@ -126,12 +126,59 @@ static const JE_word linkSonicGr[17] /* [0..16] */ =
 static const JE_word linkMult2Gr[17] /* [0..16] */ =
 	{78,299,295,297,2,278,276,280,59,279,275,277,40,296,294,298,78};
 
+/* roundf(direction * (16 / (2 * M_PI))), in double only next to a half, where a
+ * float's could be the other (tried with every float to 10): on FGX a double's
+ * operation is 1 to 2 ms. */
+static int direction_of_16(JE_real direction)
+{
+	const JE_real sixteenths = direction * 2.5464791f;
+
+	if (fabsf(sixteenths - floorf(sixteenths) - 0.5f) < 0.001f)
+		return roundf(direction * (16 / (2 * M_PI)));
+	return roundf(sixteenths);
+}
+
+#ifdef __FGX__
+LinkGun *link_guns;
+#else
+static LinkGun link_guns[LINK_GUNS];
+#endif
+
+/* The gun turns by steps from the same four directions, so it comes to the same
+ * ones again and again, but for their last bits; and a sine is 2 ms on FGX. */
+const LinkGun *link_gun(JE_real direction)
+{
+	static const JE_real apart[3] = { 0.2f, -0.2f, 0 };
+	union { JE_real f; Uint32 u; } bits;
+
+	bits.f = direction;
+	LinkGun *const gun = &link_guns[(unsigned int)(bits.u ^ (bits.u >> 8) ^ (bits.u >> 16)) & (LINK_GUNS - 1)];
+	if (!gun->known || gun->direction != direction)
+	{
+		gun->known = 1;
+		gun->direction = direction;
+		for (uint i = 0; i < 3; ++i)
+		{
+			gun->sine = sinf(direction + apart[i]);
+			gun->cosine = cosf(direction + apart[i]);
+			gun->markerX[i] = 1 + (int)roundf(gun->sine * 26);
+			gun->markerY[i] = (int)roundf(gun->cosine * 26);
+		}
+		gun->muzzleX = 1 + (int)roundf(gun->sine * 20);
+		gun->muzzleY = (int)roundf(gun->cosine * 20);
+		gun->sixteenths = direction_of_16(direction);
+	}
+	return gun;
+}
+
 void player_shot_set_direction(JE_integer shot_id, uint weapon_id, JE_real direction)
 {
 	PlayerShotDataType* shot = &playerShotData[shot_id];
 
-	shot->shotXM = -roundf(sinf(direction) * shot->shotYM);
-	shot->shotYM = -roundf(cosf(direction) * shot->shotYM);
+	const LinkGun *const gun = link_gun(direction);
+
+	shot->shotXM = -roundf(gun->sine * shot->shotYM);
+	shot->shotYM = -roundf(gun->cosine * shot->shotYM);
 
 	// Some weapons have sprites for each direction, use those.
 	int rounded_dir;
@@ -141,26 +188,27 @@ void player_shot_set_direction(JE_integer shot_id, uint weapon_id, JE_real direc
 	case 27:
 	case 32:
 	case 10:
-		rounded_dir = roundf(direction * (16 / (2 * M_PI)));  /*16 directions*/
+		rounded_dir = gun->sixteenths;
 		shot->shotGr = linkMultiGr[rounded_dir];
 		break;
 	case 28:
 	case 33:
 	case 11:
-		rounded_dir = roundf(direction * (16 / (2 * M_PI)));  /*16 directions*/
+		rounded_dir = gun->sixteenths;
 		shot->shotGr = linkSonicGr[rounded_dir];
 		break;
 	case 30:
 	case 35:
 	case 14:
-		if (direction > M_PI_2 && direction < M_PI + M_PI_2)
+		// More than pi / 2 and less than 3 pi / 2, as floats.
+		if (direction >= 1.5707964f && direction < 4.712389f)
 		{
 			shot->shotYC = 1;
 		}
 		break;
 	case 38:
 	case 22:
-		rounded_dir = roundf(direction * (16 / (2 * M_PI)));  /*16 directions*/
+		rounded_dir = gun->sixteenths;
 		shot->shotGr = linkMult2Gr[rounded_dir];
 		break;
 	}

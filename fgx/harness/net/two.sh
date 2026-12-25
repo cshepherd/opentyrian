@@ -6,7 +6,7 @@ import json,os,sys
 T=os.environ['TYR_FGX']+'/tools/mame_test/tests/';S=os.environ['TYR_WORK']+'/'
 n,env=int(sys.argv[1]),sys.argv[2]
 for me in 1,2:
-    j=json.load(open(T+'tyrb2.json'));j['name']='tyrtwo%d'%me;j['timeout_s']=240+n//20;j['stage_files'][0]['host']=S+'net/two%d.sh'%me
+    j=json.load(open(T+'tyrb2.json'));j['name']='tyrtwo%d'%me;j['timeout_s']=300+n//6;j['stage_files'][0]['host']=S+'net/two%d.sh'%me
     j['mame_slots']=j['mame_slots']+['-sl%d'%me,'uthernet2'];j.pop('png_snaps')
     json.dump(j,open(T+'tyrtwo%d.json'%me,'w'))
     open(S+'net/two%d.sh'%me,'w').write('''chmod 755 /root/tyrian

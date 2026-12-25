@@ -9,7 +9,7 @@ python3 - $N "$GUEST $*" ${=SNAPS} <<'P'
 import json,os,sys
 T=os.environ['TYR_FGX']+'/tools/mame_test/tests/';S=os.environ['TYR_WORK']+'/'
 n,env=int(sys.argv[1]),sys.argv[2]
-j=json.load(open(T+'tyrb2.json'));me=os.environ['ME'];job=os.environ['JOB'];j['name']='tyrnet'+job;j['timeout_s']=200+n//25;j['stage_files'][0]['host']=S+'net/rt%s.sh'%job
+j=json.load(open(T+'tyrb2.json'));me=os.environ['ME'];job=os.environ['JOB'];j['name']='tyrnet'+job;j['timeout_s']=300+n//(20 if os.environ.get('NOSTATE') else 6);j['stage_files'][0]['host']=S+'net/rt%s.sh'%job
 j['mame_slots']=j['mame_slots']+['-sl1','uthernet2'];j['png_snaps']={'p%05d'%int(k):int(k) for k in sys.argv[3:]}
 if not j['png_snaps']: j.pop('png_snaps')
 if os.environ.get('PCS'): j['pc_sample']=True
@@ -29,6 +29,6 @@ rm -rf /tmp/fgx_test_$J
 FGX_NETSWITCH=$PORT MAME=${MAME_NET:?the MAME with mame-netwire} FGX_DISK_BASE=$S/img/tyr_$T.fs $TYR_HARNESS/run.sh $J > $O/run.log 2>&1
 kill $sw; kill $pe 2>/dev/null; wait 2>/dev/null
 X=/tmp/fgx_test_$J; for f in st$ME out1 if tyr_frames tyr_card; do cp $X/extracted/root/$f.txt $O/ 2>/dev/null; done; cp $X/extracted/root/tyr_prof.bin $X/pc_samples.json $O/ 2>/dev/null; cp $X/p*_card.png(N) $O/ 2>/dev/null
-tail -2 $O/run.log | cut -c1-200; tail -1 $O/switch.txt; tail -2 $O/out1.txt
+grep "FRAME CAP" $O/run.log; tail -2 $O/run.log | cut -c1-200; tail -1 $O/switch.txt; tail -2 $O/out1.txt
 python3 $TYR_HARNESS/net/cost.py $O
 [ -n "$NOSTATE" ] || python3 $TYR_HARNESS/net/same.py $O/st1.txt $O/st2.txt

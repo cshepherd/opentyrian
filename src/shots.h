@@ -53,6 +53,24 @@ extern JE_word fgx_ps_rw, fgx_ps_rh;
 /** Used in the shop to show weapon previews. */
 void simulate_player_shots(void);
 
+/** What the linked ships' turret gun needs of its direction. */
+typedef struct
+{
+	int known;                   // 32 bytes with a 16-bit int
+	JE_real direction;
+	int markerX[3], markerY[3];  // of the shots that show where it points
+	int muzzleX, muzzleY;
+	int sixteenths;              // of a full turn
+	JE_real sine, cosine;
+} LinkGun;
+
+#define LINK_GUNS 512
+#ifdef __FGX__
+extern LinkGun *link_guns;           // [LINK_GUNS]: fgx/port/fgx_far.c's, off the data bank
+#endif
+
+const LinkGun *link_gun(JE_real direction);
+
 /** Points shot movement in the specified direction. Used for the turret gun. */
 void player_shot_set_direction(JE_integer shot_id, uint weapon_id, JE_real direction);
 
