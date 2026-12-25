@@ -860,7 +860,7 @@ void JE_itemScreen(void)
 
 					int percent_read = (cube[currentCube].last_line <= 9)
 					                   ? 100
-					                   : (yLoc * 100) / ((cube[currentCube].last_line - 9) * 12);
+					                   : ((Uint32)yLoc * 100) / ((cube[currentCube].last_line - 9) * 12);
 
 					char buf[55];
 					snprintf(buf, sizeof(buf), "%s %d%%", miscText[11], percent_read);

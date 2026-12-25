@@ -2604,7 +2604,7 @@ void JE_endLevelAni(void)
 		JE_outTextGlow(VGAScreenSeg, 30, 50, tempStr);
 	}
 
-	temp = (totalEnemy == 0) ? 0 : roundf(enemyKilled * 100 / totalEnemy);
+	temp = (totalEnemy == 0) ? 0 : roundf((Uint32)enemyKilled * 100 / totalEnemy);
 	sprintf(tempStr, "%s %d%%", miscText[63-1], temp);
 	JE_outTextGlow(VGAScreenSeg, 40, 90, tempStr);
 
@@ -3696,10 +3696,11 @@ redo:
 					{
 						JE_real tempR;
 
+						// The mouse's are unsigned, and with a 16-bit int so is a difference with them.
 						if (abs(this_player->x - *mouseX_) > abs(this_player->y - *mouseY_))
-							tempR = (this_player->x - *mouseX_ > 0) ? M_PI_2 : (M_PI + M_PI_2);
+							tempR = ((int)(this_player->x - *mouseX_) > 0) ? M_PI_2 : (M_PI + M_PI_2);
 						else
-							tempR = (this_player->y - *mouseY_ > 0) ? 0 : M_PI;
+							tempR = ((int)(this_player->y - *mouseY_) > 0) ? 0 : M_PI;
 
 						if (fabsf(linkGunDirec - tempR) < 0.3f)
 							linkGunDirec = tempR;
@@ -4029,7 +4030,10 @@ redo:
 					}
 					else
 					{
-						b = player_shot_create(0, SHOT_NORTSPARKS, tempW + (mt_rand() % 8) - 4, this_player->y + (mt_rand() % 8) - 4, *mouseX_, *mouseY_, 671, 1);
+						// Not in the call: compilers differ in which argument they work out first.
+						const JE_word sparkX = tempW + (mt_rand() % 8) - 4;
+						const JE_word sparkY = this_player->y + (mt_rand() % 8) - 4;
+						b = player_shot_create(0, SHOT_NORTSPARKS, sparkX, sparkY, *mouseX_, *mouseY_, 671, 1);
 						shotRepeat[SHOT_NORTSPARKS] = abs(ship_banking) - 1;
 					}
 				}

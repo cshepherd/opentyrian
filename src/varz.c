@@ -789,7 +789,10 @@ void JE_doSpecialShot(JE_byte playerNum, uint *armor, uint *shield)
 			}
 			else
 			{
-				b = player_shot_create(0, SHOT_SPECIAL, mt_rand() % 280, mt_rand() % 180, player[0].mouseX, player[0].mouseY, specialWeaponWpn, playerNum);
+				// Not in the call: compilers differ in which argument they work out first.
+				const JE_word shotX = mt_rand() % 280;
+				const JE_word shotY = mt_rand() % 180;
+				b = player_shot_create(0, SHOT_SPECIAL, shotX, shotY, player[0].mouseX, player[0].mouseY, specialWeaponWpn, playerNum);
 			}
 
 			if (spraySpecial && b != MAX_PWEAPON)

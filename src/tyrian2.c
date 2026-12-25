@@ -3464,7 +3464,12 @@ draw_player_shot_loop_end:
 
 	/*------- Random Explosions --------*/
 	if (randomExplosions && mt_rand() % 10 == 1)
-		JE_setupExplosionLarge(false, 20, mt_rand() % 280, mt_rand() % 180);
+	{
+		// Not in the call: compilers differ in which argument they work out first.
+		const int explosionX = mt_rand() % 280;
+		const int explosionY = mt_rand() % 180;
+		JE_setupExplosionLarge(false, 20, explosionX, explosionY);
+	}
 
 	/*=================================*/
 	/*=======The Sound Routine=========*/
