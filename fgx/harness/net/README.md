@@ -28,3 +28,6 @@ and this machine, and can delay and lose the game's packets. `MAME_NET` in
 - `GUEST=TYR_ASK=60:P_P,160:X_X`: the IIgs's player pauses at tick 60 and
   opens the menu at 160; `PEER=` for the other. The keys are `trace_pilot.c`'s.
   `TYR_ARMOR=1` for both lives to the end of a level.
+- `hw/`: the same on a real IIgs: `nettest` for its disk, as `/root/nettest`, and
+  `mac-nettest.sh` for the other end, beside a `build_desktop.sh` build named
+  `tyrian-test`. `cost.py` and `same.py` read what they leave.

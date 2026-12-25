@@ -1,0 +1,16 @@
+# sh /root/nettest ADDRESS: two games flown by the script against mac-nettest at
+# ADDRESS, the first timed, the second compared.  About five minutes.
+[ -z "$1" ] && echo "usage: sh /root/nettest ADDRESS-OF-THE-MAC" && exit 1
+chmod 755 /root/tyrian
+cd /root/tyrian21
+ifconfig wz0 > /root/net_if.txt 2>&1
+echo "game 1 of 2: speed"
+TYR_PILOT=1 TYR_STOP=1500 /root/tyrian -j -x --net $1 --net-player-number 1 --net-player-name iigs > /root/net_out1.txt 2>&1
+mv /root/tyr_frames.txt /root/net_frames.txt
+mv /root/tyr_card.txt /root/net_card.txt
+sync
+echo "game 2 of 2: is it the same game at both ends"
+TYR_PILOT=1 TYR_STOP=600 TYR_STATE=/root/net_state.txt /root/tyrian -j -x --net $1 --net-player-number 1 --net-player-name iigs > /root/net_out2.txt 2>&1
+sync
+tail -2 /root/net_out1.txt
+tail -2 /root/net_out2.txt
