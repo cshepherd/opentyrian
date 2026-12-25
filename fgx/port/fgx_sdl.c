@@ -450,6 +450,14 @@ int SDL_PollEvent(SDL_Event *e)
 				put(SDL_KEYDOWN, in->held, in->held >= SDL_SCANCODE_A && in->held < SDL_SCANCODE_A + 26 ? 'a' + (in->held - SDL_SCANCODE_A) : 0);
 			release();
 		}
+		else if (trace_pilot())
+		{
+			bool down;
+			int key;
+
+			while (in->n < QUEUE - 4 && (key = trace_pilot_key(&down)) != 0)
+				put(down ? SDL_KEYDOWN : SDL_KEYUP, key, 0);
+		}
 		else
 		{
 			if (in->held != 0 && (Sint32)(SDL_GetTicks() - in->until) >= 0)

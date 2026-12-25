@@ -33,6 +33,7 @@
 #include "video.h"
 #include "backgrnd.h"
 #include "fonthand.h"
+#include "network.h"
 #include "varz.h"
 #include "fgx_card.h"
 #include "fgx_page.h"
@@ -1551,6 +1552,7 @@ static void cells(unsigned first, const Uint8 *sh, unsigned stride, unsigned n)
 		for (y = 0; y < 28; y++)
 			memcpy(card_buf + y * 32, sh + y * 24, 24);
 		io_stream((long)(first + i) << 10, card_buf, 28 * 32);
+		NETWORK_LOADING();
 	}
 }
 

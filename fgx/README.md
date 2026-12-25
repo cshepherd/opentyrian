@@ -40,6 +40,21 @@ slowly.
 is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
 has no stars here.
 
+## A network game
+
+Two players, each on a machine of their own: two of these, or one and a desktop's
+OpenTyrian built with SDL2_net. It is the two-player arcade game, flown together.
+FGX needs an Uthernet II and an address (`ifconfig wz0` shows it). Two IIgses
+with their cards in the same slot also need different Ethernet addresses:
+`/etc/hwaddr.conf` on one of them. Both start it, each with the other's address
+and a number of their own:
+
+    /root/tyrian -S 4 --net 192.168.1.20 --net-player-number 1 --net-player-name ann
+
+`--net HOST:PORT` and `--net-port` are for ports other than UDP 1333. Player 1
+picks the episode. The machines go in step, a move sent and one received every
+tick, so both run at the slower one's pace; a pause or the menu stops both.
+
 ## The direct page and the stack
 
 Three things here are not what C would do by itself.
@@ -60,7 +75,8 @@ it.
 
 ## What is where
 
-- `port/`: what stands in for SDL, the card's drawing, the sound's player.
+- `port/`: what stands in for SDL and SDL_net, the card's drawing, the sound's
+  player.
 - `include/`: the headers fcc lacks, and SDL's as far as the game wants them.
 - `sound/`: makes the Ensoniq's files from the game's, on the desktop.
 - `harness/`: how all of it was checked and measured, in MAME.

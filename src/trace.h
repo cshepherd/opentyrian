@@ -22,6 +22,17 @@ void trace_demo_ended(void);
 int  trace_demo_number(void);
 int  trace_key(void);        /* TYR_KEYS: the scancode to give now, or 0 */
 void trace_pics_end(void);
+#include <stdbool.h>
+#ifdef TYR_CARD
+void trace_from(void);      /* what a tick's time goes to (fgx_trace.c) */
+void trace_to(int k);
+#else
+#define trace_from()
+#define trace_to(k)
+#endif
+bool trace_pilot(void);     /* trace_pilot.c: the network game's tests */
+int  trace_pilot_key(bool *down);
+bool trace_pilot_tick(void);
 
 #define TRACE_CTL(stmt) do { stmt; } while (0)
 #ifdef TYR_TRACE

@@ -83,6 +83,17 @@ UDPpacket *packet_state_out[NET_PACKET_QUEUE] = { NULL };
 static Uint16 last_state_in_sync = 0, last_state_out_sync = 0;
 static Uint32 last_state_in_tick = 0;
 
+#ifdef __FGX__
+/* A packet costs the IIgs 2 to 4 ms, so the xor packets, which only spare the
+ * other end the wait for a lost one, go out once it has lost one.  It also asks
+ * for what is late, as when a level takes this end long to load; but only a loss
+ * leaves both ends waiting, this one since state_wait_tick. */
+static bool send_xor = false;
+static Uint32 state_wait_tick = 0;
+#else
+static const bool send_xor = true;
+#endif
+
 static bool net_initialized = false;
 static bool connected = false, quit = false;
 #endif
@@ -112,10 +123,7 @@ static void packets_shift_up(UDPpacket **packet, int max_packets)
 		{
 			SDLNet_FreePacket(packet[0]);
 		}
-		for (int i = 0; i < max_packets - 1; i++)
-		{
-			packet[i] = packet[i + 1];
-		}
+		memmove(packet, packet + 1, (max_packets - 1) * sizeof(*packet));
 		packet[max_packets - 1] = NULL;
 }
 
@@ -125,10 +133,7 @@ static void packets_shift_down(UDPpacket **packet, int max_packets)
 	{
 		SDLNet_FreePacket(packet[max_packets - 1]);
 	}
-	for (int i = max_packets - 1; i > 0; i--)
-	{
-		packet[i] = packet[i - 1];
-	}
+	memmove(packet + 1, packet, (max_packets - 1) * sizeof(*packet));
 	packet[0] = NULL;
 }
 
@@ -367,6 +372,10 @@ int network_check(void)
 						// resend requested state packet if still available
 						{
 							Uint16 i = last_state_out_sync - SDLNet_Read16(&packet_temp->data[2]);
+#ifdef __FGX__
+							if (i > 0 && i < NET_PACKET_QUEUE && state_wait_tick != 0 && SDL_GetTicks() - state_wait_tick > NET_RESEND / 4)
+								send_xor = true;
+#endif
 							if (i > 0 && i < NET_PACKET_QUEUE)
 							{
 								if (packet_state_out[i])
@@ -394,6 +403,20 @@ int network_check(void)
 
 	return 0;
 }
+
+#ifdef __FGX__
+/* Twice a second at most, from what reads the files and fills the card. */
+void network_loading(void)
+{
+	static Uint32 last_tick = 0;
+
+	if (SDL_GetTicks() - last_tick < 500)
+		return;
+	while (network_check() > 0)
+		;
+	last_tick = SDL_GetTicks();
+}
+#endif
 
 // discard working packet, now processing next packet in queue
 bool network_update(void)
@@ -444,7 +467,7 @@ int network_state_send(void)
 	}
 
 	// send xor of last network_delay packets
-	if (network_delay > 1 && (last_state_out_sync + 1) % network_delay == 0 && packet_state_out[network_delay - 1] != NULL)
+	if (send_xor && network_delay > 1 && (last_state_out_sync + 1) % network_delay == 0 && packet_state_out[network_delay - 1] != NULL)
 	{
 		packet_copy(packet_temp, packet_state_out[0]);
 		SDLNet_Write16(PACKET_STATE_XOR, &packet_temp->data[0]);
@@ -483,6 +506,10 @@ bool network_state_update(void)
 
 		// current xor packet index
 		int x = network_delay - (last_state_in_sync - 1) % network_delay - 1;
+
+#ifdef __FGX__
+		state_wait_tick = packet_state_in[0] ? 0 : SDL_GetTicks();
+#endif
 
 		// loop until needed packet is available
 		while (!packet_state_in[0])
@@ -524,6 +551,10 @@ bool network_state_update(void)
 			if (network_check() == 0)
 				SDL_Delay(1);
 		}
+
+#ifdef __FGX__
+		state_wait_tick = 0;
+#endif
 
 		if (network_delay > 1)
 		{

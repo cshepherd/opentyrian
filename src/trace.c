@@ -30,8 +30,15 @@ static unsigned long vclock;      /* virtual ms */
 static unsigned getticks_calls;
 static int sheetgen[16];
 
+#undef SDL_GetTicks
+#undef SDL_Delay
+Uint32 SDL_GetTicks(void);
+void SDL_Delay(Uint32 ms);
+
 Uint32 trace_GetTicks(void)
 {
+	if (trace_pilot())
+		return SDL_GetTicks();
 	if (++getticks_calls % 256 == 0)  /* let pure polling loops make progress */
 		++vclock;
 	return (Uint32)vclock;
@@ -39,6 +46,11 @@ Uint32 trace_GetTicks(void)
 
 void trace_Delay(Uint32 ms)
 {
+	if (trace_pilot())
+	{
+		SDL_Delay(ms);
+		return;
+	}
 	vclock += ms ? ms : 1;
 }
 
@@ -49,12 +61,14 @@ void trace_Delay(Uint32 ms)
  * enemies: count and position sums. */
 static FILE *sf;
 static unsigned long state_tick;
+static bool state_shots;          /* TYR_SHOTS: each shot of a two-player game, too */
 
 static void state_open(void)
 {
 	const char *s = getenv("TYR_STATE");
 	if (s)
 		sf = fopen(s, "w");
+	state_shots = getenv("TYR_SHOTS") != NULL;
 }
 
 static void state_tick_log(void)
@@ -105,6 +119,23 @@ static void state_tick_log(void)
 		        (unsigned long)player[0].cash, ns, sx, sy, ne, ex, ey,
 		        (unsigned)power, (unsigned)shotRepeat[0], (unsigned)shotRepeat[1],
 		        (unsigned)shotMultiPos[0], (unsigned)shotMultiPos[1], (int)button[0], sph, exh, sth);
+		if (twoPlayerMode)
+			fprintf(sf, " 2 %d %d %u %u %lu %u\n", player[1].x, player[1].y, (unsigned)player[1].armor, (unsigned)player[1].shield, (unsigned long)player[1].cash, (unsigned)difficultyLevel);
+		if (twoPlayerMode && state_shots)
+		{
+			fprintf(sf, "  w %u/%u %u/%u l%d %ld b%d%d%d%d %d%d%d%d\n", (unsigned)player[0].items.weapon[0].id, (unsigned)player[0].items.weapon[0].power,
+			        (unsigned)player[1].items.weapon[1].id, (unsigned)player[1].items.weapon[1].power, (int)twoPlayerLinked, (long)(linkGunDirec * 10000),
+			        (int)button[0], (int)button[1], (int)button[2], (int)button[3], (int)shotRepeat[2], (int)shotRepeat[3], (int)shotRepeat[4], (int)shotRepeat[5]);
+			for (i = 0; i < MAX_PWEAPON; i++)
+				if (shotAvail[i])
+				{
+					const PlayerShotDataType *sh = &playerShotData[i];
+					fprintf(sf, "  s%d a%u x%d y%d xm%d ym%d xc%d yc%d cx%d dx%d dy%d g%u p%d t%d\n", i,
+					        (unsigned)shotAvail[i], sh->shotX, sh->shotY, sh->shotXM, sh->shotYM,
+					        sh->shotXC, sh->shotYC, (int)sh->shotComplicated, sh->shotDevX, sh->shotDevY,
+					        (unsigned)sh->shotGr, (int)sh->playerNumber, (int)sh->aimAtEnemy);
+				}
+		}
 		if (state_tick >= 790 && state_tick < 812)
 		{
 			union { float f; unsigned long u; } rot;
@@ -367,6 +398,15 @@ int trace_PollEvent(SDL_Event *e)
 {
 	static int up, over;
 
+	if (trace_pilot())
+	{
+		bool down;
+
+		memset(e, 0, sizeof(*e));
+		e->key.keysym.scancode = trace_pilot_key(&down);
+		e->type = down ? SDL_KEYDOWN : SDL_KEYUP;
+		return e->key.keysym.scancode != 0;
+	}
 	if (getenv("TYR_KEYS") == NULL)
 		return SDL_PollEvent(e);
 	memset(e, 0, sizeof(*e));
@@ -400,6 +440,11 @@ void trace_frame(int ingame)
 	{
 		state_tick_log();
 		dump_picture();
+		if (trace_pilot_tick())
+		{
+			state_close();
+			exit(0);
+		}
 	}
 	if (tf)
 		fprintf(tf, "F %lu %d %lu\n", frameno, ingame, vclock);

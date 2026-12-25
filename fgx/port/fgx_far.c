@@ -11,6 +11,7 @@
 #include "file.h"
 #include "helptext.h"
 #include "mtrand.h"
+#include "network.h"
 #include "palette.h"
 #include "shots.h"
 #include "sprite.h"
@@ -165,5 +166,8 @@ void fgx_file_read(File *file, void *data, size_t size)
 	    "REP #$20", "MX %00", "INC fgxd_w0",
 	    "@fr_x");
 	if (!fgxd_w0)
+	{
 		fileReadExactly(file, data, size);
+		NETWORK_LOADING();
+	}
 }

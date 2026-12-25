@@ -243,6 +243,12 @@ void JE_paramCheck(int argc, char *argv[])
 		}
 	}
 	
+	if (isNetworkGame && thisPlayerNum == 0)
+	{
+		logError("%s: a networked game needs --net-player-number=1 or 2", argv[0]);
+		exit(EXIT_FAILURE);
+	}
+
 	// legacy parameter support
 	for (int i = option.argn; i < argc; ++i)
 	{

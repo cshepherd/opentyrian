@@ -3687,16 +3687,25 @@ draw_player_shot_loop_end:
 			SDLNet_Write16(player[1].y,     &packet_state_out[0]->data[24]);
 			SDLNet_Write16(curLoc,          &packet_state_out[0]->data[26]);
 
+			TRACE_CTL(trace_from());
 			network_state_send();
+			TRACE_CTL(trace_to(1));
 
-			if (network_state_update())
+			TRACE_CTL(trace_from());
+			const bool state_in = network_state_update();
+			TRACE_CTL(trace_to(2));
+			if (state_in)
 			{
 				assert(SDLNet_Read16(&packet_state_in[0]->data[26]) == SDLNet_Read16(&packet_state_out[network_delay]->data[26]));
 
 				requests = SDLNet_Read16(&packet_state_in[0]->data[14]) ^ SDLNet_Read16(&packet_state_out[network_delay]->data[14]);
 				if (requests & 1)
 				{
+#if defined(__FGX__) && defined(TYR_CARD)
+					pause_waits = true;  // until the tick's sprites are all there
+#else
 					JE_pauseGame();
+#endif
 				}
 				if (requests & 2)
 				{
@@ -3788,7 +3797,9 @@ draw_player_shot_loop_end:
 
 		if (smoothScroll != 0 /*&& thisPlayerNum != 2*/)
 		{
+			TRACE_CTL(trace_from());
 			delayUntilElapsed();
+			TRACE_CTL(trace_to(0));
 
 			setFrameCount(frameCountMax);
 		}

@@ -122,12 +122,14 @@ static void calibrate(void)
  * enemies: count and position sums. */
 static FILE *sf;
 static unsigned long state_tick;
+static bool state_shots;          /* TYR_SHOTS: each shot of a two-player game, too */
 
 static void state_open(void)
 {
 	const char *s = getenv("TYR_STATE");
 	if (s)
 		sf = fopen(s, "w");
+	state_shots = getenv("TYR_SHOTS") != NULL;
 }
 
 static void state_tick_log(void)
@@ -181,6 +183,23 @@ static void state_tick_log(void)
 		        (unsigned long)player[0].cash, ns, sx, sy, ne, ex, ey,
 		        (unsigned)power, (unsigned)shotRepeat[0], (unsigned)shotRepeat[1],
 		        (unsigned)shotMultiPos[0], (unsigned)shotMultiPos[1], (int)button[0], sph, exh, sth);
+		if (twoPlayerMode)
+			fprintf(sf, " 2 %d %d %u %u %lu %u\n", player[1].x, player[1].y, (unsigned)player[1].armor, (unsigned)player[1].shield, (unsigned long)player[1].cash, (unsigned)difficultyLevel);
+		if (twoPlayerMode && state_shots)
+		{
+			fprintf(sf, "  w %u/%u %u/%u l%d %ld b%d%d%d%d %d%d%d%d\n", (unsigned)player[0].items.weapon[0].id, (unsigned)player[0].items.weapon[0].power,
+			        (unsigned)player[1].items.weapon[1].id, (unsigned)player[1].items.weapon[1].power, (int)twoPlayerLinked, (long)(linkGunDirec * 10000),
+			        (int)button[0], (int)button[1], (int)button[2], (int)button[3], (int)shotRepeat[2], (int)shotRepeat[3], (int)shotRepeat[4], (int)shotRepeat[5]);
+			for (i = 0; i < MAX_PWEAPON; i++)
+				if (shotAvail[i])
+				{
+					const PlayerShotDataType *sh = &playerShotData[i];
+					fprintf(sf, "  s%d a%u x%d y%d xm%d ym%d xc%d yc%d cx%d dx%d dy%d g%u p%d t%d\n", i,
+					        (unsigned)shotAvail[i], sh->shotX, sh->shotY, sh->shotXM, sh->shotYM,
+					        sh->shotXC, sh->shotYC, (int)sh->shotComplicated, sh->shotDevX, sh->shotDevY,
+					        (unsigned)sh->shotGr, (int)sh->playerNumber, (int)sh->aimAtEnemy);
+				}
+		}
 		if (state_tick >= 790 && state_tick < 812)
 		{
 			union { float f; unsigned long u; } rot;
@@ -232,12 +251,14 @@ int fgx_line(void) { return vline(); }
 /* Phase 0 C: what each in-game tick sent the card, to /root/tyr_card.txt:
  * register-file bytes, tile bytes, descriptors, tiles uploaded, and the
  * lines spent sending the table and uploading tiles, and the lines and tiles
- * of the uploads made ahead of need at the tick's end (in the tick's time). */
+ * of the uploads made ahead of need at the tick's end (in the tick's time);
+ * then the lines waited for the tick's time, and in a network game those that
+ * sending took and those until the other player's move was there. */
 #include "fgx_card.h"
 #define CARD_TICKS 7200U
 /* One array a column: fcc indexes within a pointer's bank, so no block may
  * pass 64 KB or cross into the next bank. */
-static Uint16 *cardlog, *cardcol[7];
+static Uint16 *cardlog, *cardcol[10];
 #define CL(t, k) cardcol[k][t]
 
 static Uint16 *in_one_bank(unsigned long n)
@@ -251,6 +272,12 @@ static Uint16 *in_one_bank(unsigned long n)
 	return p;
 }
 static unsigned ncard;
+static unsigned span[3];
+static long span_from;
+
+/* The time from trace_from() to trace_to(k) is k's. */
+void trace_from(void) { span_from = lclock(); }
+void trace_to(int k) { span[k] += (unsigned)(lclock() - span_from); }
 unsigned long fgx_card_lines;
 
 static void card_tick(void)
@@ -260,7 +287,7 @@ static void card_tick(void)
 		unsigned k;
 
 		cardlog = (Uint16 *)cardcol;
-		for (k = 0; k < 7; k++)
+		for (k = 0; k < 10; k++)
 			if ((cardcol[k] = in_one_bank((unsigned long)CARD_TICKS * sizeof(Uint16))) == NULL)
 				cardlog = NULL;
 		if (cardlog == NULL)
@@ -274,12 +301,16 @@ static void card_tick(void)
 		CL(ncard, 4) = fgx_card_lines > 0xFFFF ? 0xFFFF : (Uint16)fgx_card_lines;
 		CL(ncard, 5) = fgx_card_pflines;
 		CL(ncard, 6) = fgx_card_pftiles;
+		CL(ncard, 7) = (Uint16)span[0];
+		CL(ncard, 8) = (Uint16)span[1];
+		CL(ncard, 9) = (Uint16)span[2];
 		ncard++;
 	}
 	fgx_card_regbytes = fgx_card_tilebytes = 0;
 	fgx_card_uploads = 0;
 	fgx_card_lines = 0;
 	fgx_card_pflines = fgx_card_pftiles = 0;
+	span[0] = span[1] = span[2] = 0;
 }
 
 static void card_write(void)
@@ -290,7 +321,7 @@ static void card_write(void)
 	if (f == NULL || cardlog == NULL)
 		return;
 	for (i = 0; i < ncard; i++)
-		fprintf(f, "%u %u %u %u %u %u %u\n", CL(i, 0), CL(i, 1), CL(i, 2), CL(i, 3), CL(i, 4), CL(i, 5), CL(i, 6));
+		fprintf(f, "%u %u %u %u %u %u %u %u %u %u\n", CL(i, 0), CL(i, 1), CL(i, 2), CL(i, 3), CL(i, 4), CL(i, 5), CL(i, 6), CL(i, 7), CL(i, 8), CL(i, 9));
 	fclose(f);
 }
 #endif
@@ -528,6 +559,8 @@ bool trace_virtual(void)
 	return is;
 }
 
+static void measured(void);        /* writes what was measured, and exits */
+
 void trace_frame(int ingame)
 {
 	if (!ingame)
@@ -552,12 +585,22 @@ void trace_frame(int ingame)
 		rec[nrec++] = (Uint16)((ingame ? 0x8000U : 0) | (unsigned)d);
 	else
 		++nlost;
+	if (ingame && trace_pilot_tick())
+		measured();
 }
 
 
 int trace_demo_number(void) { return trace_autodemo; }
 
 void trace_demo_ended(void)
+{
+	if (trace_autodemo)
+		measured();
+	prof_stop();
+	state_close();
+}
+
+static void measured(void)
 {
 	prof_stop();
 	state_close();
@@ -566,8 +609,6 @@ void trace_demo_ended(void)
 	unsigned long sum = 0, tick_lines = 0, worst = 0;
 	int open_tick = 0;
 
-	if (!trace_autodemo)
-		return;
 	f = fopen("/root/tyr_frames.txt", "w");
 	for (i = 0; i < nrec; i++) {
 		unsigned flag = rec[i] >> 15, lines = rec[i] & 0x7FFF;

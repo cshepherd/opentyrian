@@ -92,4 +92,15 @@ void JE_clearSpecialRequests(void);
 #define NETWORK_KEEP_ALIVE()
 #endif
 
+#if defined(__FGX__) && defined(WITH_NETWORK)
+/* The other end waits 16 s to hear from this one, and a slow IIgs may load a
+ * level for as long. */
+void network_loading(void);
+#define NETWORK_LOADING() \
+		if (isNetworkGame) \
+			network_loading();
+#else
+#define NETWORK_LOADING()
+#endif
+
 #endif /* NETWORK_H */

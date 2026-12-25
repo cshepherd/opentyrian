@@ -28,3 +28,7 @@ They are for zsh and macOS, with MAME built from FGX's tree and the patches in
 - `pcfn.py TAG`: a profile by function.
 - `bankmap.py LD_DIR FILE`: which banks MAME's FGX gave the game's code. They
   move when a library changes size; the rest go by `TYR_BANK` in `env.sh`.
+- `net/`: the network game, played against the desktop build over a wire of its
+  own.
+- `int16.py FILE.c...`: what a 16-bit `int` makes unsigned where a desktop's is
+  signed.
