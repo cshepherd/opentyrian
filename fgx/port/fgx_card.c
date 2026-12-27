@@ -35,6 +35,7 @@
 #include "video.h"
 #include "backgrnd.h"
 #include "config.h"
+#include "file.h"
 #include "fonthand.h"
 #include "network.h"
 #include "player.h"
@@ -42,9 +43,12 @@
 #include "fgx_card.h"
 #include "fgx_page.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #undef memcpy                      /* short ones only here: libc's, a call less */
 
@@ -316,7 +320,13 @@ static bool pal_dirty;
 /* The patterns already on the card: per sheet (by its data), a tile number
  * for each index, plain and 2x2. */
 #define NSHEET 16
-static struct sheet { const Uint8 *data; Uint16 *tile; unsigned count; } *sheet;
+static struct sheet
+{
+	const Uint8 *data;
+	Uint16 *tile;
+	unsigned count;
+	unsigned block, left, next;      /* in card.dat: what is not on the card yet, */
+} *sheet;                          /* so many patterns, and the next one's index */
 static int last_entry;             /* fgxc_data's entry */
 Uint16 fgxc_sheet_lo[NSHEET + 1];  /* the low words of sheet[].data, and what is looked for */
 #define NKEY 512                   /* glyph tiles, by what was drawn */
@@ -340,6 +350,7 @@ static struct state
 	Uint8 seen, expect;              /* layers drawn this tick, last tick */
 	bool playing, hud_all, fresh, pal_new, in_gauge, any_pending;
 	bool page_full;                  /* the page is a whole picture */
+	bool cells_there;                /* the level's cells came from card.dat */
 	bool fx_can;                     /* the card has what fx_apply() needs */
 	struct fx { Uint8 kind, hue, layers, flip; } fx, fx_want;   /* on the card, and this tick's */
 	Uint16 dark, dark_edge;          /* the headlight's tiles */
@@ -376,13 +387,75 @@ static void forget_text(void)
 	st->rec = NULL;
 }
 
+/* ---- card.dat ----
+ *
+ * The backgrounds' cells and the sheets' patterns as the card has them
+ * (fgx/gfx/mkcard.py has the format).  If the file is on the SD card in the card's
+ * own slot, they go from there to where they belong without the IIgs (FIOCARD,
+ * mmc(4)), a megabyte in half a second.  If not, or without the file, the game's
+ * own files are read and decoded. */
+static int gfx = -1;                 /* its descriptor, open all along */
+static Uint16 *gfx_head;             /* and its first block */
+
+static void gfx_open(void)
+{
+	File file = dataFileOpen("card.dat", "rb");
+
+	if (file.error)
+		return;
+	gfx = fileno(file.f);
+	gfx_head = malloc(1024);
+	if (gfx_head == NULL || read(gfx, gfx_head, 1024) != 1024 || memcmp(gfx_head, "TyG1", 4) != 0)
+		gfx = -1;
+}
+
+/* n blocks of it to the stream's target at `at'.  False: it does not go. */
+static bool direct(long at, unsigned block, unsigned n)
+{
+	struct fiocard fc;
+
+	fc.fc_off = (long)block << 10;
+	fc.fc_len = (long)n << 10;
+	io_wr(3, (int)at & 0xFF);
+	io_wr(4, (int)(at >> 8) & 0xFF);
+	io_wr(6, (int)(at >> 16) & 0x0F);
+	if (ioctl(gfx, FIOCARD, (char *)&fc) >= 0)
+		return true;
+	gfx = -1;                            /* another disk; or an error: no more of it */
+	return false;
+}
+
+/* Where the sheet's patterns are, if they are: by three of its offsets. */
+static void sheet_file(struct sheet *sh)
+{
+	const Uint16 *const d = (const Uint16 *)sh->data, *e;
+	const unsigned n = sh->count - 1;
+	unsigned i;
+
+	sh->left = 0;
+	sh->next = 1;
+	if (gfx < 0)
+		return;
+	e = gfx_head + 4 + gfx_head[2] * 3;
+	for (i = gfx_head[3]; i != 0; i--, e += 5)
+		if (e[4] == d[n - 1] && e[3] == d[n / 2] && e[2] == d[n / 4])
+		{
+			sh->block = e[0];
+			sh->left = e[1];
+			return;
+		}
+}
+
 static void forget_all(void)
 {
 	unsigned i;
 
 	for (i = 0; i < NSHEET; i++)
 		if (sheet[i].tile)
+		{
 			memset(sheet[i].tile, 0, sheet[i].count * 2 * sizeof(Uint16));
+			sheet_file(&sheet[i]);
+		}
 	for (i = 0; i < SPRITE_TABLES_MAX; i++)
 		if (shape_tile[i])
 			memset(shape_tile[i], 0, SPRITES_PER_TABLE_MAX * sizeof(Uint16));
@@ -536,6 +609,7 @@ static int sheet_entry(const Uint8 *data)
 	if (sheet[free_i].tile == NULL)
 		return -1;
 	sheet[free_i].data = data;
+	sheet_file(&sheet[free_i]);
 	fgxc_sheet_lo[free_i] = (Uint16)(unsigned long)data;
 	last_data = data;
 	last_entry = free_i;
@@ -703,9 +777,12 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 			memset(card_buf, 0, 256);
 			decode1(data, index);
 			upload(t, 1);
-			hint_e = last_entry;          /* animations go on: their next */
-			hint_i = index + 1;
-			hint_n = 16;
+			if (sheet[last_entry].left == 0)
+			{
+				hint_e = last_entry;        /* animations go on: their next */
+				hint_i = index + 1;
+				hint_n = 16;
+			}
 		}
 		t = KEEP(t);
 		cur_tiles[slot] = t;
@@ -721,10 +798,61 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
  * PF_BUDGET.  FGX's SDL_Delay waits on a virtual clock, so the game's own
  * wait is not where this can go: it runs at the end of fgx_card_frame(), and
  * its lines are logged apart (fgx_card_pflines) to be taken off the tick. */
-#define PF_BUDGET  420             /* lines: 26.8 ms of the 28.57 ms tick */
-#define PF_ONE     50              /* lines one upload may take */
+/* The next patterns of a sheet that is in card.dat, `most' of them, straight to
+ * the card.  A block is four tiles, so they are given out by fours. */
+#define PF_DIRECT  16
 #define PF_RESERVE 512             /* tiles kept for what is drawn first */
 #define LEVEL_ROOM 1400            /* and what most levels bring */
+static void direct_patterns(struct sheet *sh, unsigned most)
+{
+	const Uint16 *const at = (const Uint16 *)sh->data;
+	unsigned n = sh->left < most ? sh->left : most, tiles = (n + 3) & ~3U, room, t;
+
+	if (next_tile2 + 4 <= TILES2)
+	{
+		room = (TILES2 - next_tile2) & ~3U;
+		t = next_tile2;
+	}
+	else
+	{
+		room = (TILES - PF_RESERVE - next_tile) & ~3U;
+		t = next_tile;
+	}
+	if (tiles > room)
+		n = tiles = room;
+	if (tiles == 0)
+	{
+		sh->left = 0;
+		return;
+	}
+	if (t & 0x800)
+		next_tile2 += tiles;
+	else
+		next_tile += tiles;
+	io_reg(CR_TARGET, t & 0x800 ? CT_TILES2 : CT_TILES);
+	if (!direct((long)(t & 0x7FF) << 8, sh->block, tiles >> 2))
+	{
+		sh->left = 0;                    /* they are decoded, then */
+		return;
+	}
+	fgx_card_pftiles += n;
+	sh->block += tiles >> 2;
+	sh->left -= n;
+	/* which is which: those that are not empty, in order; and to the end if
+	 * these were the last */
+	for (; sh->next < sh->count && (n != 0 || sh->left == 0); sh->next++)
+		if (sh->data[at[sh->next - 1]] == 0x0F)
+			sh->tile[sh->next * 2] = KEEP(2048);
+		else if (n != 0)
+		{
+			sh->tile[sh->next * 2] = KEEP(t);
+			t++;
+			n--;
+		}
+}
+
+#define PF_BUDGET  420             /* lines: 26.8 ms of the 28.57 ms tick */
+#define PF_ONE     50              /* lines one upload may take */
 static long tick_t0;
 unsigned fgx_card_pflines;
 
@@ -780,7 +908,13 @@ static void prefetch(void)
 		if (pf_sheet >= NSHEET)
 			break;
 		sh = &sheet[pf_sheet];
-		if (sh->data == NULL || pf_index >= sh->count)
+		if (sh->data != NULL && sh->left != 0)
+		{
+			direct_patterns(sh, st->fresh ? 0x7FFF : PF_DIRECT);
+			now = fgx_lclock();
+			continue;
+		}
+		if (sh->data == NULL || pf_index >= sh->count || sh->next >= sh->count)
 		{
 			pf_sheet++;
 			pf_index = 1;
@@ -1331,6 +1465,7 @@ void fgx_card_showvga(void)
  * 6 ms, for 15 bytes.  So what a slide is made of goes to the page that is not
  * shown, once, and each step is a copy or three.  Not when keys come from a
  * script: then every step's picture is made in memory, to be compared. */
+#define BLIT_FILL  1
 #define BLIT_COPY  2
 #define BLIT_CLEAR 3                /* leaves out the key's pixels */
 #define BLIT_TABLE 4                /* each byte as CR_COLOURS has it */
@@ -1536,6 +1671,7 @@ static const Uint8 first[3] = { 5, 80, 155 };
 #define FX_ROW(layer) (0x8000U + 8 + (layer) * 120U)
 #define PLAIN 512
 #define PAGE_OF(cell) (128 + (cell) / 32)
+#define MAPS_PAGE 113               /* where the cells' maps begin, 32 KB a step */
 
 /* A layer's map as cell numbers, 16 to a row, 0 for none.  A level's rows
  * follow one another in memory and the window can start at any tile, so what
@@ -1591,10 +1727,14 @@ void fgx_card_level(void)
 		forget_all();
 	st->fresh = true;
 	fgxc_level = true;
-	io_reg(CR_TARGET, CT_CELLS);
-	cells(first[0], (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
-	cells(first[1], (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
-	cells(first[2], (const Uint8 *)megaData3.shapes[0].sh, sizeof megaData3.shapes[0], 70);
+	if (!st->cells_there)
+	{
+		io_reg(CR_TARGET, CT_CELLS);
+		cells(first[0], (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
+		cells(first[1], (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
+		cells(first[2], (const Uint8 *)megaData3.shapes[0].sh, sizeof megaData3.shapes[0], 70);
+	}
+	st->cells_there = false;
 	if (st->fx_can)
 	{
 		blit_wait(0x41);
@@ -1788,6 +1928,52 @@ static void headlight(int px, int py)
 	dark(px - 17 - (py + 12) + 1, px - 17 + py + 12);
 	dark(px - 17 - (py + 12) + 1 - 3, px - 17 + py + 12 + 3);
 	fgxc_show = show;
+}
+
+/* JE_loadMap's shapes, from card.dat: shape[layer] has the level's numbers for a
+ * layer's cells, and ref is to be NULL for those that are blank.  Nothing here
+ * looks at what else it points to.  False: read them from the game's file. */
+bool fgx_card_cells(int set, Uint16 shape[3][128], Uint8 *ref[3][128])
+{
+	static const Uint8 most[3] = { 72, 71, 70 };
+	const Uint16 *const cell = (const Uint16 *)card_buf;
+	const Uint8 *e;
+	unsigned i, l, x, z, k, block, from, to, n;
+
+	if (!on || gfx < 0)
+		return false;
+	set = tolower(set);
+	for (i = gfx_head[2], e = (const Uint8 *)(gfx_head + 4); i != 0 && *e != set; i--)
+		e += 6;
+	if (i == 0)
+		return false;
+	block = ((const Uint16 *)e)[1];
+	if (lseek(gfx, (long)block << 10, SEEK_SET) < 0 || read(gfx, card_buf, 1200) != 1200)
+		return false;
+	block += 2 - 1;                      /* its cells are numbered from 1 */
+	io_reg(CR_TARGET, CT_CELLS);
+	for (l = 0; l < 3; l++)
+	{
+		from = to = n = 0;
+		for (x = 0; x < 128; x++)
+		{
+			z = x < most[l] ? shape[l][x] : 0;
+			k = z - 1 < 600 ? cell[z - 1] : 0;
+			ref[l][x] = k != 0 ? (Uint8 *)megaData1.shapes : NULL;
+			if (n != 0 && k == from + n)
+			{
+				n++;
+				continue;
+			}
+			if (n != 0 && !direct((long)(first[l] + to) << 10, block + from, n))
+				return false;
+			from = k;
+			to = x;
+			n = k != 0;
+		}
+	}
+	st->cells_there = true;
+	return true;
 }
 
 /* What is drawn already is behind the layer drawn now. */
@@ -2110,24 +2296,39 @@ void fgx_card_init(void)
 	screen_ctl(1);
 	io_wr(0, 0x88);
 	io_reg(0x010A, 8);
+	st->fx_can = (io_get(CR_FEATURES3) & 0x51) == 0x51 && can_blit();   /* rows, table, movable page */
 	/* An empty page and empty maps.  The window: $0150-$0157. */
 	memset(card_buf, 0, 4096);
-	io_reg(CR_TARGET, CT_PAGE);
-	for (i = 0; i < 57; i++)
-		io_stream((long)i << 12, card_buf, 4096);
-	io_reg(CR_TARGET, CT_MAPS);
-	for (i = 0; i < 24; i++)
-		io_stream((long)i << 12, card_buf, 4096);
+	if (st->fx_can)
+	{
+		/* by the card itself; 96 KB of maps are 153 rows of 640 and 384 */
+		blit(BLIT_FILL, 0, 0, 640, 360, 0, 0, 0);
+		blit_wait(0x20);
+		io_reg(CR_WRITES, MAPS_PAGE);
+		blit(BLIT_FILL, 0, 0x8000, 640, 153, 0, 0, 0);
+		blit(BLIT_FILL, 0, 0x8000 + 153, 384, 1, 0, 0, 0);
+		blit_wait(0x20);
+		memset(card_buf, 0, 16);         /* the last one's place */
+	}
+	else
+	{
+		io_reg(CR_TARGET, CT_PAGE);
+		for (i = 0; i < 57; i++)
+			io_stream((long)i << 12, card_buf, 4096);
+		io_reg(CR_TARGET, CT_MAPS);
+		for (i = 0; i < 24; i++)
+			io_stream((long)i << 12, card_buf, 4096);
+	}
 	fixed_tiles();
 	((Uint16 *)card_buf)[0] = SCREEN_X;
 	((Uint16 *)card_buf)[1] = SCREEN_X + 264;
 	((Uint16 *)card_buf)[2] = SCREEN_Y;
 	((Uint16 *)card_buf)[3] = SCREEN_Y + 184;
 	io_regs(CR_PLACES, card_buf, 8);
+	gfx_open();
 	shown = MAXDESC;                     /* by whoever had the card before */
 	fgxc_show = SHOW;
 	st->places[12] = 1;
-	st->fx_can = (io_get(CR_FEATURES3) & 0x51) == 0x51 && can_blit();   /* rows, table, movable page */
 	st->hue = st->brightness = -99;
 	st->hud_all = true;
 	st->pal_new = true;

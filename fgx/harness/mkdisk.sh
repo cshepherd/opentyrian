@@ -4,7 +4,7 @@
 set -e
 S=${TYR_WORK:?source env.sh first}; O=$2; F=(python3 $TYR_FGX/tools/fgxfs.py); cp $TYR_BUILD/disk/fgxrelease.fs $O
 $F mkdir $O /root/tyrian21; $F mkdir $O /root/levels
-for f in $TYR_DATA/* $S/snd/doc.mus $S/snd/doc.snd; do n=${${f:t}:l}
+for f in $TYR_DATA/* $S/snd/{doc.mus,doc.snd,card.dat}; do n=${${f:t}:l}
   case $n in *.exe|*.ovl|*.doc|*.diz|*.txt) continue;; esac
   $F put $O "$f" "/root/tyrian21/$n" > /dev/null
   case $n in demo.*|tyrian4.lvl) ;; *) $F link $O "/root/tyrian21/$n" "/root/levels/$n" > /dev/null;; esac

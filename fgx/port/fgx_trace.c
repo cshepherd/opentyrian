@@ -564,6 +564,10 @@ bool trace_virtual(void)
 
 static void measured(void);        /* writes what was measured, and exits */
 
+/* What took over two seconds, the program's start and the levels' loading. */
+#define NLONG 8
+static unsigned longs[NLONG], nlong;
+
 void trace_frame(int ingame)
 {
 	if (!ingame)
@@ -583,7 +587,11 @@ void trace_frame(int ingame)
 	last = now;
 	++frameno;
 	if (d > 0x7FFF)
+	{
+		if (nlong < NLONG)
+			longs[nlong++] = (unsigned)(d / 1570);    /* tenths of a second */
 		d = 0x7FFF;
+	}
 	if (rec != NULL && nrec < NREC)
 		rec[nrec++] = (Uint16)((ingame ? 0x8000U : 0) | (unsigned)d);
 	else
@@ -642,6 +650,10 @@ static void measured(void)
 	card_write();
 	fgx_card_close();
 #endif
+	printf("tyrian: loading took");
+	for (i = 0; i < nlong; i++)
+		printf(" %u.%u", longs[i] / 10, longs[i] % 10);
+	printf(" s\n");
 	printf("tyrian: demo %d ended: %lu markers (%u lost), %u in-game ticks, "
 	    "mean %lu lines, worst %lu lines (1 line = 63.7 us)\n",
 	    trace_autodemo, frameno, nlost, ticks_n,

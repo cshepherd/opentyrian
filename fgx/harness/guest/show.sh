@@ -8,4 +8,4 @@ case "$1" in
 	exit 1;;
 esac
 TYR_DEMO=$1 /root/tyrian -x -j -t /root/levels > /root/show.txt 2>&1
-tail -1 /root/show.txt
+tail -2 /root/show.txt

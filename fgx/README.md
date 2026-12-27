@@ -24,6 +24,7 @@ Link this checkout into FGX's as `vendor/opentyrian`, build FGX, and then here:
     . fgx/harness/env.sh        # see the names in it: where FGX and the data are
     fgx/harness/setup.sh        # once
     fgx/sound/make.sh $TYR_DATA $TYR_WORK/snd
+    python3 fgx/gfx/mkcard.py $TYR_DATA $TYR_WORK/snd/card.dat
     fgx/harness/build_card.sh mine
 
 That leaves the program in `$TYR_WORK/tyrian_mine.bin` and an FGX disk with the
@@ -39,6 +40,14 @@ slowly.
 is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
 has no stars here. It is as loud as the Control Panel says, and as Tyrian's own
 Setup does within that.
+
+## Loading from the card's own SD card
+
+`card.dat` has the backgrounds and the sprites as the A2FPGA card keeps them. With
+FGX started from an SD card in the card's own slot (`mmc(4)`), they go from there
+into the card's memory without the IIgs, and a level loads in about a quarter of the
+time. From any other disk, or without the file, the game reads its own files and
+decodes them, as it always did.
 
 ## A network game
 
@@ -96,6 +105,7 @@ it.
   player.
 - `include/`: the headers fcc lacks, and SDL's as far as the game wants them.
 - `sound/`: makes the Ensoniq's files from the game's, on the desktop.
+- `gfx/`: makes `card.dat`, there too.
 - `harness/`: how all of it was checked and measured, in MAME.
 - `results/`, `PHASE0-AB.md`: the first measurements and the report on them, as
   they were then.

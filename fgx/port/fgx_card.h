@@ -50,6 +50,7 @@ void fgx_card_keep(void);
 void fgx_card_again(void);
 void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref);
 void fgx_card_level(void);
+bool fgx_card_cells(int set, Uint16 shape[3][128], Uint8 *ref[3][128]);
 void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes, int x, int y, bool blend);
 void fgx_card_filter(int hue, int brightness);
 /* the smoothies, where the game has them (backgrnd.c); the hue is 0-15 */

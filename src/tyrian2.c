@@ -4650,6 +4650,11 @@ new_game:
 	for (size_t i = 0; i < COUNTOF(mapSh); ++i)
 		fileReadU16BEArray(&levelFile, mapSh[i], COUNTOF(mapSh[i]));
 
+#if defined(__FGX__) && defined(TYR_CARD)
+	if (fgx_card_cells(char_shapeFile, mapSh, ref))
+		goto have_shapes;
+#endif
+
 	/* Read Shapes.DAT */
 	char shapesFilename[13];
 	snprintf(shapesFilename, sizeof shapesFilename, "shapes%c.dat", tolower(char_shapeFile));
@@ -4746,6 +4751,9 @@ new_game:
 
 	fileClose(&shapesFile);
 
+#if defined(__FGX__) && defined(TYR_CARD)
+have_shapes:
+#endif
 	fileReadU8Array(&levelFile, mapBuf, 14 * 300);
 	bufLoc = 0;              /* MAP NUMBER 1 */
 	for (y = 0; y < 300; y++)
