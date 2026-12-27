@@ -14,12 +14,21 @@ is OpenTyrian's own and still works.
   levels that are the other way up need the one of
   [#97](https://github.com/flux-gs/fgx/pull/97).
 - 7 MB of memory, and an accelerator. An estimate from a 10 MHz machine's
-  profile is 95 to 99% of the game's full speed at 16 MHz, by level.
+  profile is 93 to 99% of the game's full speed at 16 MHz, by level.
 - The files of Tyrian 2.1, which is freeware and is not here.
 
 ## Building it
 
-Link this checkout into FGX's as `vendor/opentyrian`, build FGX, and then here:
+The port is this repository's branch `fgx-port`; its default branch, `master`, is
+OpenTyrian without it. In FGX's checkout:
+
+    git clone -b fgx-port https://github.com/cshepherd/opentyrian vendor/opentyrian
+    python3 tools/ninja/gen.py  # again, if FGX was built before: it adds the target
+    ninja bin/tyrian.bin
+
+or link a checkout from elsewhere there. FGX builds what is checked out in that
+folder, whichever branch it is. That is the program, for the card. For a disk with the
+game and its files on it, build FGX, and then here:
 
     . fgx/harness/env.sh        # see the names in it: where FGX and the data are
     fgx/harness/setup.sh        # once
@@ -28,9 +37,9 @@ Link this checkout into FGX's as `vendor/opentyrian`, build FGX, and then here:
     fgx/harness/build_card.sh mine
 
 That leaves the program in `$TYR_WORK/tyrian_mine.bin` and an FGX disk with the
-game and its files in `$TYR_WORK/img/tyr_mine.fs`. On FGX's side alone,
-`ninja bin/tyrian.bin` builds the game without the card, drawing in software and
-slowly.
+game and its files in `$TYR_WORK/img/tyr_mine.fs`. Without a card the program runs
+but shows nothing. The game can draw in software, slowly: take `-DTYR_NODRAW
+-DTYR_CARD` out of its row in FGX's `tools/ninja/manifest.json`.
 
 ## Playing it
 
