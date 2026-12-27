@@ -3,6 +3,8 @@ Where a TransWarp GS's cache misses are, from MAME.
 `mame-gscache.patch` counts, per instruction, what would miss in four caches
 while the game's profiler runs (`GSCACHE=out.bin`, with `TYR_PROF=1`; it takes
 bank $7C to be the kernel's). It counts only: MAME's timing does not change.
+`GSPH=start,end` (hex addresses) counts only from the one address being run to
+the other, and says how often: the cost of one phase of a tick.
 Run the Python from this directory; the data is in `$TYR_PROFILE`.
 
 - `cfit.py`: fits the hardware profile. 32 KB, direct mapped, one byte a line:

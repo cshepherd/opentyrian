@@ -1,10 +1,11 @@
+diff --git a/src/devices/cpu/g65816/g65816.cpp b/src/devices/cpu/g65816/g65816.cpp
+index 35d6834a..1d3f19c0 100644
 --- a/src/devices/cpu/g65816/g65816.cpp
 +++ b/src/devices/cpu/g65816/g65816.cpp
-@@ -235,11 +235,90 @@
- /* ======================================================================== */
+@@ -236,10 +236,91 @@ const g65816_device::execute_func g65816_device::s_g65816_execute[5] =
  
  #define ADDRESS_65816(A) ((A)&0x00ffffff)
-+
+ 
 +
 +// ---- scratch: passive cache models (GSCACHE=out file).  Counting runs while
 +// the game's profiler holds the interrupt vector at $E10010.
@@ -71,8 +72,10 @@
 +		else std::fprintf(ff, "%d %llu %llu %llu %llu %llu\n", tick, (unsigned long long)(now - t0), (unsigned long long)tot[0], (unsigned long long)tot[1], (unsigned long long)tot[2], (unsigned long long)tot[3]);
 +		std::fflush(ff); t0 = now; for (auto &x : tot) x = 0;
 +	}
-+	~gsc_t() { if (ff) { dump(); std::fclose(ff); } }
-+	void op(u32 a, u64 now) { if (fr && a == tickpc) freetick(now); if (prof && ta && a == tickpc) { tick++; on = inwin(); } if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; }
++	~gsc_t() { if (ff) { std::fprintf(ff, "phases %u\n", nph); dump(); std::fclose(ff); } }
++	void op(u32 a, u64 now) { if (fr && a == tickpc) freetick(now); if (prof && ta && a == tickpc) { tick++; if (!ps) on = inwin(); } if (on) { h[pc].cyc += u32(now - last); h[a].ops++; } last = now; pc = a; if (ps) { if (a == ps) { on = true; nph++; } else if (a == pe) on = false; } }
++	// GSPH=start,end: count only from the one address being run to the other
++	u32 ps = 0, pe = 0, nph = 0; bool pinit = [this] { const char *q = std::getenv("GSPH"); return q && std::sscanf(q, "%x,%x", &ps, &pe) == 2; }();
 +	void dump() {
 +		FILE *f = std::fopen(out, "wb"); if (!f) return;
 +		for (u32 i = 0; i < (1 << 24); i++) if (h[i].ops) { std::fwrite(&i, 4, 1, f); std::fwrite(&h[i], sizeof(gsc_rec), 1, f); }
@@ -82,7 +85,7 @@
 +// GSLAST=pc: the last 60,000 instructions before it is first run, to gslast.txt
 +struct gsl_t { u32 stop = std::getenv("GSLAST") ? std::strtoul(std::getenv("GSLAST"), nullptr, 16) : 0; struct { u32 pc; u16 s, d, a, x, y; u8 b, p; } r[60000]; u32 n = 0; bool done = false; } gsl;
 +}
- 
++
  unsigned g65816_device::g65816i_read_8_normal(unsigned address)
  {
  	address = ADDRESS_65816(address);
@@ -91,7 +94,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -247,6 +326,7 @@
+@@ -247,6 +328,7 @@ unsigned g65816_device::g65816i_read_8_immediate(unsigned address)
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -99,7 +102,7 @@
  	return g65816_read_8_immediate(address);
  }
  
-@@ -254,6 +334,11 @@
+@@ -254,6 +336,11 @@ unsigned g65816_device::g65816i_read_8_opcode(unsigned address)
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -111,7 +114,7 @@
  	return g65816_read_8_opcode(address);
  }
  
-@@ -270,6 +355,7 @@
+@@ -270,6 +357,7 @@ unsigned g65816_device::g65816i_read_8_direct(unsigned address)
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}
@@ -119,7 +122,7 @@
  	return g65816_read_8(address);
  }
  
-@@ -286,6 +372,7 @@
+@@ -286,6 +374,7 @@ void g65816_device::g65816i_write_8_normal(unsigned address, unsigned value)
  {
  	address = ADDRESS_65816(address);
  	CLOCKS -= (bus_5A22_cycle_burst(address));
@@ -127,7 +130,7 @@
  	g65816_write_8(address, MAKE_UINT_8(value));
  }
  
-@@ -302,6 +389,7 @@
+@@ -302,6 +391,7 @@ void g65816_device::g65816i_write_8_direct(unsigned address, unsigned value)
  		address = ADDRESS_65816(address);
  		CLOCKS -= (bus_5A22_cycle_burst(address));
  	}
