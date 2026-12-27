@@ -101,6 +101,7 @@ long ticks(void);
 #define M_SLE     0x0618        /* M_FRAME when that was, or will be, over */
 #define M_FRAMEH  0x0648        /* M_FRAME's high word */
 #define M_LOOPED  0x064A        /* a track has gone round */
+#define M_GLU     0x064C        /* the sound control for registers: $20, and the system volume */
 #define M_SONG    0x0700        /* doc.mus's part of a song; its BASE */
 
 static char *snd_m;
@@ -108,7 +109,7 @@ static bool snd_on;                         /* there is something to play with: 
                                              * game sets volumes before that */
 int snd_bank;                               /* the assembly names it */
 int snd_vol_k;
-int snd_wrong, snd_t;                       /* doc_check's: not in the direct page, which it moves */
+int snd_wrong, snd_t, snd_vol;                       /* doc_check's: not in the direct page, which it moves */
 #define MB(o) (*(volatile Uint8 *)(snd_m + (o)))
 #define MW(o) (*(volatile Uint16 *)(snd_m + (o)))
 
@@ -127,7 +128,7 @@ static void snd_install(void)
 	    /* 16.68817 ms: 59.92 Hz */
 	    "CLC", "LDA |$00C8", "ADC #$B02C", "STA |$00C8", "LDA |$00CA", "ADC #16", "STA |$00CA", "BCC *+5", "INC |$00CC",
 	    "LDA #0", "SEP #$20", "MX %10",
-	    "LDA #$2F", "STA $3C",
+	    "LDAL $E100CA", "AND #$0F", "ORA #$20", "STA |$064C", "STA $3C",
 	    /* sounds about to start stop what was there */
 	    "LDA |$00CE", "BEQ @t_m",
 	    "LDX #0",
@@ -228,7 +229,7 @@ static void snd_install(void)
 	    "@j1", "CMP #256", "BCS *+5", "BRL @js",
 	    "SBC #256", "STA |$0222,X",
 	    "SEP #$20", "MX %10",
-	    "LDA #$6F", "STA $3C", "LDA #0", "STA $3E", "LDA |$026A,X", "STA $3F",
+	    "LDA |$064C", "ORA #$40", "STA $3C", "LDA #0", "STA $3E", "LDA |$026A,X", "STA $3F",
 	    "PHX", "LDY |$0246,X", "PHB", "LDA |$0258,X", "PHA", "PLB", "LDX #16",
 	    "@j3",
 	    "LDA |$0000,Y", "STA $3D", "LDA |$0001,Y", "STA $3D", "LDA |$0002,Y", "STA $3D", "LDA |$0003,Y", "STA $3D",
@@ -243,7 +244,7 @@ static void snd_install(void)
 	    "DEC |$0210,X", "BEQ @jd",
 	    "REP #$20", "MX %00", "LDA |$0222,X", "BRL @j1",
 	    "@js", "STA |$0222,X", "SEP #$20", "MX %10",
-	    "@jd", "LDA #$2F", "STA $3C",
+	    "@jd", "LDA |$064C", "STA $3C",
 	    "@jn", "INX", "INX", "CPX #18", "BCS *+5", "BRL @j",
 	    "LDA #0", "XBA", "LDA #0",
 
@@ -275,15 +276,25 @@ static void snd_install(void)
 	__syscall(137, fgxd_w0, fgxd_w1, 0);                      /* SYS_SOUND_TICK */
 }
 
-/* The Ensoniq as this wants it: 31 oscillators, all stopped and silent, one
- * page to a wave.  The volume of the whole is the Control Panel's place for
- * it, which the ROM copies to the chip now and then. */
-static void doc_init(void)
+/* The volume of the whole is the Control Panel's (ReadBParam $1E), as
+ * ntpplay(1) has it.  $E100CA is where the ROM keeps it, and changes it when
+ * the Control Panel is used; whatever writes to the sound control has it in the
+ * low four bits, from there. */
+static void system_volume(void)
 {
 	__asm(
+	    "PEA 0", "PEA $001E", "LDX #$0C03", "JSL $E10000", "PLA", "AND #$000F",
+	    "SEP #$20", "MX %10", "STAL $E100CA", "REP #$20", "MX %00");
+}
+
+/* The Ensoniq as this wants it: 31 oscillators, all stopped and silent, one
+ * page to a wave. */
+static void doc_init(void)
+{
+	system_volume();
+	__asm(
 	    "PHP", "SEI", "SEP #$20", "MX %10",
-	    "LDA #$0F", "STAL $E100CA",
-	    "LDA #$2F", "STAL $E0C03C", "LDA #0", "STAL $E0C03F",
+	    "LDAL $E100CA", "AND #$0F", "ORA #$20", "STAL $E0C03C", "LDA #0", "STAL $E0C03F",
 	    "LDA #$A0", "STAL $E0C03E", "LDX #32", "LDA #1", "@d1", "STAL $E0C03D", "DEX", "BNE @d1",
 	    "LDA #$40", "STAL $E0C03E", "LDX #32", "LDA #0", "@d2", "STAL $E0C03D", "DEX", "BNE @d2",
 	    "LDA #$C0", "STAL $E0C03E", "LDX #32", "LDA #1", "@d3", "STAL $E0C03D", "DEX", "BNE @d3",
@@ -298,13 +309,13 @@ static int doc_check(void)
 {
 	__asm(
 	    "PHP", "SEI", "PHD", "LDA #$C000", "TCD", "LDA #0", "STA snd_wrong", "SEP #$20", "MX %10",
-	    "LDA #$6F", "STA $3C", "LDA #0", "STA $3E", "LDA #40", "STA $3F", "LDX #64", "LDA #1",
+	    "LDAL $E100CA", "AND #$0F", "STA snd_vol", "ORA #$60", "STA $3C", "LDA #0", "STA $3E", "LDA #40", "STA $3F", "LDX #64", "LDA #1",
 	    "@k1", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "DEX", "BNE @k1",
-	    "LDA #$2F", "STA $3C", "LDA #0", "STA $3E", "LDX #16", "LDA #1",
+	    "LDA snd_vol", "ORA #$20", "STA $3C", "LDA #0", "STA $3E", "LDX #16", "LDA #1",
 	    "@k2", "STA $3D", "STA $3D", "INC", "DEX", "BNE @k2",
-	    "LDY #0", "@k3", "LDX #0", "LDA #$4F", "STA $3C", "TYA", "STA $3E", "LDA #40", "STA $3F", "BRL @rd",
+	    "LDY #0", "@k3", "LDX #0", "LDA snd_vol", "ORA #$40", "STA $3C", "TYA", "STA $3E", "LDA #40", "STA $3F", "BRL @rd",
 	    "@k4", "DEC", "STY snd_t", "CMP snd_t", "BEQ @k5", "INC snd_wrong", "@k5", "INY", "CPY #256", "BCC @k3",
-	    "LDY #0", "@k6", "LDX #1", "LDA #$0F", "STA $3C", "TYA", "STA $3E", "BRL @rd",
+	    "LDY #0", "@k6", "LDX #1", "LDA snd_vol", "STA $3C", "TYA", "STA $3E", "BRL @rd",
 	    "@k7", "DEC", "ASL", "STA snd_t", "TYA", "AND #$FE", "CMP snd_t", "BEQ @k8", "INC snd_wrong",
 	    "@k8", "INY", "CPY #32", "BCC @k6",
 	    "BRL @kx",
@@ -323,7 +334,7 @@ static void doc_pages(const char *p, int to, int n)
 	__asm(
 	    "LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
 	    "@g1", "PHP", "SEI", "SEP #$20", "MX %10",
-	    "LDA #$6F", "STAL $E0C03C", "LDA #0", "STAL $E0C03E", "LDA fgxd_w0", "STAL $E0C03F",
+	    "LDAL $E100CA", "AND #$0F", "ORA #$60", "STAL $E0C03C", "LDA #0", "STAL $E0C03E", "LDA fgxd_w0", "STAL $E0C03F",
 	    "LDY #0", "@g2", "LDA [_fcc_fpr0],Y", "STAL $E0C03D", "INY", "CPY #256", "BCC @g2",
 	    "REP #$20", "MX %00", "PLP",
 	    "INC _fcc_fpr0+1", "INC fgxd_w0", "DEC fgxd_w1", "BNE @g1");
@@ -334,7 +345,7 @@ static void music_quiet(void)
 {
 	__asm(
 	    "PHP", "SEI", "SEP #$20", "MX %10",
-	    "LDA #$2F", "STAL $E0C03C", "LDA #$40", "STAL $E0C03E", "LDX #18", "LDA #0", "@q", "STAL $E0C03D", "DEX", "BNE @q",
+	    "LDAL $E100CA", "AND #$0F", "ORA #$20", "STAL $E0C03C", "LDA #$40", "STAL $E0C03E", "LDX #18", "LDA #0", "@q", "STAL $E0C03D", "DEX", "BNE @q",
 	    "REP #$20", "MX %00", "PLP");
 }
 
