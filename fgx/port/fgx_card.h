@@ -52,6 +52,11 @@ void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const
 void fgx_card_level(void);
 void fgx_card_bg(int layer, const char *at, const char *base, unsigned rowbytes, int x, int y, bool blend);
 void fgx_card_filter(int hue, int brightness);
+/* the smoothies, where the game has them (backgrnd.c); the hue is 0-15 */
+#define FGX_FX_LAVA  1
+#define FGX_FX_WATER 2
+#define FGX_FX_ICE   3
+void fgx_card_fx(int kind, int hue);
 bool fgx_card_stars(int move);
 void fgx_card_stars_sync(void);
 extern bool fgxc_stars_kept;

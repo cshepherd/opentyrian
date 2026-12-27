@@ -251,10 +251,16 @@ static void dump_picture(void)
 		SDL_GetRGB(rgb_palette[i], main_window_tex_format, &c[0], &c[1], &c[2]);
 		fwrite(c, 1, 3, pf);
 	}
+	/* as it is about to be shown */
+	const bool special = starShowVGASpecialCode != 0;
+	if (starShowVGASpecialCode == 1)
+		showFlipped(VGAScreenSeg, game_screen);
+	else if (special)
+		showHeadlight(VGAScreenSeg, game_screen, player[0].x, player[0].y);
 	for (int y = 0; y < 200; y++)
 	{
 		const Uint8 *seg = (Uint8 *)VGAScreenSeg->pixels + y * VGAScreenSeg->pitch;
-		const Uint8 *play = (Uint8 *)game_screen->pixels + y * game_screen->pitch + 24;
+		const Uint8 *play = special ? seg : (Uint8 *)game_screen->pixels + y * game_screen->pitch + 24;
 		if (y < 184)
 		{
 			fwrite(play, 1, 264, pf);

@@ -655,7 +655,10 @@ void JE_checkSmoothies(void)
 
 void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_fx(FGX_FX_LAVA, 7);
+	return;
+#elif defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 #if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
@@ -739,7 +742,10 @@ void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 
 void water_filter(SDL_Surface *dst, SDL_Surface *src)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_fx(FGX_FX_WATER, smoothie_data[2-1]);
+	return;
+#elif defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 #if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */
@@ -836,7 +842,10 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
-#if defined(__FGX__) && defined(TYR_NODRAW)
+#if defined(__FGX__) && defined(TYR_CARD)
+	fgx_card_fx(FGX_FX_ICE, 8);
+	return;
+#elif defined(__FGX__) && defined(TYR_NODRAW)
 	return;  /* FGX timing: Phase 0 B.3's headless tick -- pixels only, no state */
 #endif
 #if !(defined(__FGX__) && defined(TYR_CARD))  /* the card draws these */

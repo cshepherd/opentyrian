@@ -19,8 +19,10 @@
  * by sprite.c in VGAScreenSeg, and what changed of it is copied to the card's
  * bitmap at the end of the tick.  A screen filter is a palette.
  *
- * Not here: the smoothies' lava, water and blur, the flipped screen and the
- * headlight.
+ * The smoothies: lava, water and ice are other colours for the background's
+ * cells, made by the card's blitter, and lava's wave and the flipped screen
+ * are its rows' effects (fx_apply); the headlight is shadows over everything.
+ * Not here: the blur of all of them, a mean of this picture and the last.
  *
  * What it sends is counted a tick at a time (fgx_card_tick) for
  * /root/tyr_card.txt: register-file bytes (descriptors, palette), tile
@@ -32,8 +34,10 @@
 #include "palette.h"
 #include "video.h"
 #include "backgrnd.h"
+#include "config.h"
 #include "fonthand.h"
 #include "network.h"
+#include "player.h"
 #include "varz.h"
 #include "fgx_card.h"
 #include "fgx_page.h"
@@ -85,6 +89,12 @@ void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 #define CR_TABLE   0x3000
 #define CR_PLACES  0x0150
 #define CR_CELLS   0x0164
+#define CR_FEATURES3 0x0012
+#define CR_READS   0x0131         /* where the movable page is, read and written */
+#define CR_WRITES  0x0132
+#define CR_ROWS_AT 0x0168
+#define CR_COLOURS 0x0600         /* the blitter's table */
+#define CR_ROWS    0x8000
 #define CT_PAGE    0
 #define CT_TILES   1
 #define CT_MAPS    4
@@ -330,6 +340,9 @@ static struct state
 	Uint8 seen, expect;              /* layers drawn this tick, last tick */
 	bool playing, hud_all, fresh, pal_new, in_gauge, any_pending;
 	bool page_full;                  /* the page is a whole picture */
+	bool fx_can;                     /* the card has what fx_apply() needs */
+	struct fx { Uint8 kind, hue, layers, flip; } fx, fx_want;   /* on the card, and this tick's */
+	Uint16 dark, dark_edge;          /* the headlight's tiles */
 	Uint16 pal[256];                 /* 0RGB */
 	Uint8 value[16];
 	struct text text[NTEXT], *rec;   /* the last strings drawn; the one being */
@@ -376,6 +389,7 @@ static void forget_all(void)
 	memset(st->key1, 0, sizeof(st->key1));
 	memset(st->memo, 0, sizeof(st->memo));
 	forget_text();
+	st->dark = st->dark_edge = 0;
 	next_tile = 1;
 	next_tile2 = 2049;
 	st->forgot++;
@@ -1318,12 +1332,13 @@ void fgx_card_showvga(void)
  * script: then every step's picture is made in memory, to be compared. */
 #define BLIT_COPY  2
 #define BLIT_CLEAR 3                /* leaves out the key's pixels */
+#define BLIT_TABLE 4                /* each byte as CR_COLOURS has it */
 #define PAGE1_FROM 0x10
 #define PAGE1_TO   0x20
 
 static bool can_blit(void)
 {
-	return on && (io_get(0x000D) & 0x80) != 0;     /* feature 7 */
+	return (io_get(0x000D) & 0x80) != 0;     /* feature 7 */
 }
 
 /* 20 ms is the most a copy takes; a card that does not answer is not waited
@@ -1376,7 +1391,7 @@ static void to_page1(int x, const Uint8 *p, int h)
  * are fgx_card_slide's; false, make them in memory. */
 bool fgx_card_slide_start(const Uint8 *pic)
 {
-	if (!can_blit() || trace_virtual() || !st->page_full)
+	if (!on || !can_blit() || trace_virtual() || !st->page_full)
 		return false;
 	blit(BLIT_COPY | PAGE1_TO, 0, 0, 320, 200, SCREEN_X, SCREEN_Y, 0);
 	blit_wait(0x61);
@@ -1425,7 +1440,7 @@ bool fgx_card_float_start(int x, unsigned table, unsigned index)
 	SDL_Surface s;
 	Uint8 *p;
 
-	if (!can_blit() || trace_virtual() || !st->page_full || !sprite_exists(table, index))
+	if (!on || !can_blit() || trace_virtual() || !st->page_full || !sprite_exists(table, index))
 		return false;
 	float_h = sprite(table, index)->height;
 	if (float_h > 150 || (p = calloc(float_h + 1, 320)) == NULL)
@@ -1513,12 +1528,19 @@ static void page_clear(void)
 
 /* The backgrounds. */
 
+/* Each layer's first cell, and its first row in a page of 640 that begins at
+ * cell 0: five cells are eight rows, and each layer has 75, a rectangle of 120
+ * rows for the blitter.  Cells PLAIN on are the same as they were loaded. */
+static const Uint8 first[3] = { 5, 80, 155 };
+#define FX_ROW(layer) (0x8000U + 8 + (layer) * 120U)
+#define PLAIN 512
+#define PAGE_OF(cell) (128 + (cell) / 32)
+
 /* A layer's map as cell numbers, 16 to a row, 0 for none.  A level's rows
  * follow one another in memory and the window can start at any tile, so what
  * is past the end of a row here is the next one's start, as it is there. */
 void fgx_card_map(int layer, const Uint8 *map, int width, int rows, Uint8 *const *ref)
 {
-	static const Uint8 first[3] = { 1, 1 + 72, 1 + 72 + 71 };
 	unsigned x, y, left, c;
 	Uint16 cell[128];                    /* a shape's, 0 if it is blank */
 	Uint16 *out;
@@ -1563,9 +1585,201 @@ void fgx_card_level(void)
 	st->fresh = true;                    /* all the sheets' patterns, too */
 	fgxc_level = true;
 	io_reg(CR_TARGET, CT_CELLS);
-	cells(1, (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
-	cells(1 + 72, (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
-	cells(1 + 72 + 71, (const Uint8 *)megaData3.shapes[0].sh, sizeof megaData3.shapes[0], 70);
+	cells(first[0], (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
+	cells(first[1], (const Uint8 *)megaData2.shapes[0].sh, sizeof megaData2.shapes[0], 71);
+	cells(first[2], (const Uint8 *)megaData3.shapes[0].sh, sizeof megaData3.shapes[0], 70);
+	if (st->fx_can)
+	{
+		blit_wait(0x41);
+		io_reg(CR_READS, PAGE_OF(0));
+		io_reg(CR_WRITES, PAGE_OF(PLAIN));
+		blit(BLIT_COPY, 0, FX_ROW(0), 640, 360, 0, FX_ROW(0), 0);
+		blit_wait(0x20);
+		io_reg(CR_ROWS_AT + 4, 0);
+		memset(&st->fx, 0, sizeof st->fx);
+	}
+}
+
+/* ---- the smoothies ---- */
+
+/* How far to the right lava shows what is in the playfield's row y: the game's
+ * lava_filter, which changes it every 512 pixels, at the middle of the row. */
+static int fx_wave(int y)
+{
+	int w = ((((unsigned)y * 320 + 160) >> 9) & 15) - 8;
+
+	return (w < 0 ? -w : w) - 1;
+}
+
+/* lava_filter(), water_filter() and iced_blur_filter() are called where the
+ * game has them, with what is drawn already in VGAScreen.  Of that the sprites
+ * are changed here, and the layers, if this is not as in the last tick, by
+ * fx_apply(). */
+void fgx_card_fx(int kind, int hue)
+{
+	unsigned i;
+	int y;
+	Uint8 *p;
+
+	if (!on || !st->fx_can)
+		return;
+	hue <<= 4;
+	st->fx_want.kind = kind;
+	st->fx_want.hue = hue;
+	st->fx_want.layers = st->seen;
+	for (i = 0, p = (Uint8 *)tblp; i < ndesc; i++, p += 8)
+	{
+		if ((p[7] & 3) == 0)
+			p[7] = hue | 3;
+		else if ((p[7] & 3) == 3)
+			p[7] = hue | (p[7] & 0x0F);
+		if (kind == FGX_FX_LAVA)
+		{
+			y = *(int *)(p + 2) - FIELD_Y + 8;
+			if (y >= 0 && y < 184)
+				*(int *)p -= fx_wave(y);
+		}
+	}
+}
+
+/* The layers and the rows as fx_want has them.  A filter of the game's leaves a
+ * pixel its shade, but for the blur, which makes the mean of a bright one's
+ * neighbours darker: the shades here are the means of what it made of each. */
+static void fx_apply(void)
+{
+	static const Uint8 lava[16] = { 0, 1, 2, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 10, 11, 11 };
+	static const Uint8 water[16] = { 1, 1, 2, 3, 3, 4, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12 };
+	static const Uint8 bit[3] = { 2, 4, 16 };
+	const struct fx *const w = &st->fx_want;
+	unsigned c, l;
+	int y, q, by, down;
+	Uint8 *p;
+
+	if (w->kind != st->fx.kind || w->hue != st->fx.hue || w->layers != st->fx.layers)
+	{
+		blit_wait(0x61);
+		io_reg(CR_READS, PAGE_OF(PLAIN));
+		io_reg(CR_WRITES, PAGE_OF(0));
+		if (w->kind != 0)
+		{
+			for (c = 0; c < 256; c++)
+			{
+				unsigned v = c & 0x0F;
+
+				if (w->kind == FGX_FX_WATER && (c & 0x30) == 0)
+					card_buf[c] = c;             /* gray and cloud blue stay */
+				else
+					card_buf[c] = w->hue | (w->kind == FGX_FX_LAVA ? lava[v] : w->kind == FGX_FX_WATER ? water[v] : v);
+			}
+			io_regs(CR_COLOURS, card_buf, 256);
+		}
+		for (l = 0; l < 3; l++)
+		{
+			if ((w->layers | st->fx.layers) & bit[l])
+				blit(w->layers & bit[l] ? BLIT_TABLE : BLIT_COPY, 0, FX_ROW(l), 640, 120, 0, FX_ROW(l), 0);
+			blit_wait(0x20);
+			if (l == 0)
+				io_reg(CR_COLOURS, 0);   /* the other two are see-through there */
+		}
+	}
+	if ((w->kind == FGX_FX_LAVA) != (st->fx.kind == FGX_FX_LAVA) || w->flip != st->fx.flip ||
+	    (w->kind == FGX_FX_LAVA && w->layers != st->fx.layers))
+	{
+		/* A row: how far across for each layer, times the pan's 64, and how
+		 * far down; the flipped screen's is from the other end. */
+		for (y = 0, p = card_buf; y < 184; y++, p += 8)
+		{
+			q = w->flip ? 183 - y : y;
+			by = w->kind == FGX_FX_LAVA ? fx_wave(q) : 0;
+			down = q - y;
+			p[0] = w->layers & bit[0] ? by : 0;
+			p[1] = w->layers & bit[1] ? by : 0;
+			p[2] = w->layers & bit[2] ? by : 0;
+			p[3] = down;
+			p[4] = (down < 0) | (w->flip ? 0x0E : 0);
+			p[5] = p[6] = p[7] = 0;
+		}
+		io_regs(CR_ROWS + SCREEN_Y * 8, card_buf, 184 * 8);
+		card_buf[0] = 64;
+		card_buf[1] = card_buf[2] = card_buf[3] = 0;
+		card_buf[4] = w->flip || w->kind == FGX_FX_LAVA;
+		io_regs(CR_ROWS_AT, card_buf, 5);
+	}
+	st->fx = *w;
+}
+
+/* The tick's sprites the other way up, in the playfield; or back. */
+static void flip_sprites(void)
+{
+	unsigned i;
+	Uint8 *p;
+
+	for (i = 0, p = (Uint8 *)tblp; i < ndesc; i++, p += 8)
+	{
+		*(int *)(p + 2) = 2 * FIELD_Y + 184 - 16 - *(int *)(p + 2) - ((p[6] & 0x0C) << 2);
+		p[5] ^= 0x20;
+	}
+}
+
+/* n tiles for the headlight, 4x4: dark, or only left of and on the diagonal. */
+static unsigned dark_tiles(bool edge)
+{
+	unsigned t = alloc_tiles(16), x, y;
+
+	if (t == 0)
+		return 0;
+	for (y = 0; y < 64; y++)
+		for (x = 0; x < 64; x++)
+			card_buf[((y >> 4) * 4 + (x >> 4)) * 256 + (y & 15) * 16 + (x & 15)] = !edge || x <= y;
+	upload(t, 16);
+	return KEEP(t);
+}
+
+/* The dark left of lx + y and right of rx - y in the playfield's row y, and
+ * all of it below where they meet, half as bright. */
+static void dark(int lx, int rx)
+{
+	const int show = fgxc_show;
+	int x, y, a = (rx - lx + 1) >> 1;    /* the last row with light */
+
+	for (y = a - 63; y > -64; y -= 64)
+	{
+		x = lx + y + 63 - 64;
+		if (x > -64)
+			add(24 + x, y, st->dark_edge, 4, 4, FGX_SHADOW);
+		for (x -= 64; x > -64; x -= 64)
+			if (x < 264)
+				add(24 + x, y, st->dark, 4, 4, FGX_SHADOW);
+		x = rx - y - 63 + 1;
+		if (x < 264)
+		{
+			fgxc_show = show | 0x4000;       /* the other way round */
+			add(24 + x, y, st->dark_edge, 4, 4, FGX_SHADOW);
+			fgxc_show = show;
+		}
+		for (x += 64; x < 264; x += 64)
+			if (x > -64)
+				add(24 + x, y, st->dark, 4, 4, FGX_SHADOW);
+	}
+	for (y = a + 1; y < 184; y += 64)
+		for (x = 0; x < 264; x += 64)
+			add(24 + x, y, st->dark, 4, 4, FGX_SHADOW);
+}
+
+/* showHeadlight(): a quarter as bright but for the light ahead of the ship,
+ * with an edge of 5 pixels: here a half twice, the second 3 pixels wider. */
+static void headlight(int px, int py)
+{
+	const int show = fgxc_show;
+
+	if (st->dark == 0 && (st->dark = dark_tiles(false)) == 0)
+		return;
+	if (st->dark_edge == 0 && (st->dark_edge = dark_tiles(true)) == 0)
+		return;
+	fgxc_show = SHOW;
+	dark(px - 17 - (py + 12) + 1, px - 17 + py + 12);
+	dark(px - 17 - (py + 12) + 1 - 3, px - 17 + py + 12 + 3);
+	fgxc_show = show;
 }
 
 /* What is drawn already is behind the layer drawn now. */
@@ -1905,6 +2119,7 @@ void fgx_card_init(void)
 	shown = MAXDESC;                     /* by whoever had the card before */
 	fgxc_show = SHOW;
 	st->places[12] = 1;
+	st->fx_can = (io_get(CR_FEATURES3) & 0x51) == 0x51 && can_blit();   /* rows, table, movable page */
 	st->hue = st->brightness = -99;
 	st->hud_all = true;
 	st->pal_new = true;
@@ -1972,6 +2187,17 @@ void fgx_card_frame(void)
 		page_clear();
 	if (pal_dirty)
 		send_palette();
+	if (starShowVGASpecialCode == 2 && processorType >= 2)
+		headlight(player[0].x, player[0].y);
+	if (st->fx_can)
+	{
+		st->fx_want.flip = starShowVGASpecialCode == 1;
+		if (st->fx_want.flip)
+			flip_sprites();
+		if (memcmp(&st->fx, &st->fx_want, sizeof st->fx) != 0)
+			fx_apply();
+		st->fx_want.kind = st->fx_want.hue = st->fx_want.layers = 0;
+	}
 	n = ndesc;
 	i = n > shown ? n : shown;
 	if (fgxc_wide)
@@ -2039,6 +2265,9 @@ void fgx_card_again(void)
 	st->seen = kept.seen;
 	st->expect = kept.expect;
 	st->places[12] = kept.places12;
+	st->fx_want = st->fx;
+	if (st->fx.flip)
+		flip_sprites();
 }
 
 /* Tyrian's blitters, as card sprites (sprite.c's own are renamed away).
