@@ -77,7 +77,8 @@ static long lclock(void)
 		return t * 262 + p;
 	}
 	/* ticks() moves at tick_line: if the line has not passed it between the
-	 * two readings, t is the frame of both. */
+	 * two readings, t is the frame of both.  It may be a line or two early, so
+	 * not just before it either. */
 	do {
 		p = vline() - tick_line;
 		if (p < 0)
@@ -86,7 +87,7 @@ static long lclock(void)
 		p2 = vline() - tick_line;
 		if (p2 < 0)
 			p2 += 262;
-	} while (p2 < p);
+	} while (p2 < p || p2 > 257);
 	return t * 262 + p;
 }
 
@@ -232,12 +233,14 @@ static void state_close(void)
 	sf = NULL;
 }
 
+static const char *demos;          /* TYR_DEMO=n, or several, one after another in one run */
+
 void trace_init(void)
 {
 	state_open();
-	const char *d = getenv("TYR_DEMO");
-	if (d)
-		trace_autodemo = atoi(d);
+	demos = getenv("TYR_DEMO");
+	if (demos)
+		trace_autodemo = *demos++ - '0';
 	rec = malloc((unsigned long)NREC * sizeof *rec);
 	calibrate();
 	last = lclock();
@@ -594,6 +597,11 @@ int trace_demo_number(void) { return trace_autodemo; }
 
 void trace_demo_ended(void)
 {
+	if (trace_autodemo && *demos != '\0')
+	{
+		trace_autodemo = *demos++ - '0';
+		return;
+	}
 	if (trace_autodemo)
 		measured();
 	prof_stop();
