@@ -1715,17 +1715,18 @@ static void fx_apply(void)
 	st->fx = *w;
 }
 
-/* The tick's sprites the other way up, in the playfield; or back. */
+/* The tick's sprites the other way up, in the playfield; or back: y is
+ * 2 * FIELD_Y + 184 less y and the height, 16 and 4 * (byte 6 & $0C).  The table
+ * is in bank 0. */
 static void flip_sprites(void)
 {
-	unsigned i;
-	Uint8 *p;
-
-	for (i = 0, p = (Uint8 *)tblp; i < ndesc; i++, p += 8)
-	{
-		*(int *)(p + 2) = 2 * FIELD_Y + 184 - 16 - *(int *)(p + 2) - ((p[6] & 0x0C) << 2);
-		p[5] ^= 0x20;
-	}
+	if (ndesc == 0)
+		return;
+	__asm("LDY fgxc_n", "LDX fgxc_p",
+	    "@fl", "LDAL $000006,X", "AND #$000C", "ASL", "ASL", "CLC", "ADCL $000002,X",
+	    "EOR #$FFFF", "SEC", "ADC #328", "STAL $000002,X",
+	    "LDAL $000004,X", "EOR #$2000", "STAL $000004,X",
+	    "TXA", "CLC", "ADC #8", "TAX", "DEY", "BNE @fl");
 }
 
 /* n tiles for the headlight, 4x4: dark, or only left of and on the diagonal. */

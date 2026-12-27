@@ -1,0 +1,11 @@
+--- a/src/mame/apple/apple2gs.cpp
++++ b/src/mame/apple/apple2gs.cpp
+@@ -2109,6 +2109,8 @@
+ 
+ 		case 0x3c:  // SOUNDCTL
+ 			m_sndglu_ctrl = data & 0x7f; // make sure DOC is never busy
++			{ static FILE *vf = std::getenv("SNDGLU") ? std::fopen(std::getenv("SNDGLU"), "w") : nullptr; static int lv = -1; // scratch: the volume, each time it changes
++			  if (vf && (data & 0x0f) != lv) { lv = data & 0x0f; std::fprintf(vf, "%.4f volume %d (E100CA %02x)\n", machine().time().as_double(), lv, m_megaii_ram[0x100ca]); std::fflush(vf); } }
+ 			if (!(m_sndglu_ctrl & 0x40)) // clear hi byte of address pointer on DOC access
+ 			{
+ 				m_sndglu_addr &= 0xff;

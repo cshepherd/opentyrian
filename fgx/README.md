@@ -7,13 +7,12 @@ is OpenTyrian's own and still works.
 
 ## What it needs
 
-- FGX with [#92](https://github.com/flux-gs/fgx/pull/92), the build target. It
-  holds the others the game needs:
-  [#91](https://github.com/flux-gs/fgx/pull/91), the C compiler's fixes and the
-  call the sound is played from, and
-  [#94](https://github.com/flux-gs/fgx/pull/94), globals in the direct page.
-- An A2FPGA card (A2N20v2-GS) with the gateware of
-  [#90](https://github.com/flux-gs/fgx/pull/90).
+- FGX's `main` of 2026-12-27 or later, and
+  [#92](https://github.com/flux-gs/fgx/pull/92), the build target.
+- An A2FPGA card (A2N20v2-GS) with FGX's gateware, that of
+  [#90](https://github.com/flux-gs/fgx/pull/90) or newer. Lava, water, ice and the
+  levels that are the other way up need the one of
+  [#97](https://github.com/flux-gs/fgx/pull/97).
 - 7 MB of memory, and an accelerator. An estimate from a 10 MHz machine's
   profile is 95 to 99% of the game's full speed at 16 MHz, by level.
 - The files of Tyrian 2.1, which is freeware and is not here.
@@ -38,7 +37,8 @@ slowly.
 
 `-S` is the slot of a SNES MAX with a pad; without it the keyboard plays. `-s`
 is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
-has no stars here.
+has no stars here. It is as loud as the Control Panel says, and as Tyrian's own
+Setup does within that.
 
 ## A network game
 
@@ -54,9 +54,23 @@ and a number of their own:
 `--net HOST:PORT` and `--net-port` are for ports other than UDP 1333. Player 1
 picks the episode. The machines go in step, a move sent and one received every
 tick, so both run at the slower one's pace; a pause or the menu stops both.
-FGX has a short way for the game's packets (`SO_DIRECT`), without which the
-network takes more of an accelerated IIgs than the game does; the game asks for it
-and does without if it is not there.
+The game's packets take FGX's short way (`SO_DIRECT`), without which the network
+takes more of an accelerated IIgs than the game does.
+
+## Lava, water and ice
+
+The original changes every pixel of the playfield for these. Here the card's
+blitter makes a second set of the background's cells in other colours, when a
+level turns one on, and lava's wave is the card's table of rows: each shows its
+part of the layers a few pixels further on. The levels that are the other way up
+are the same table, read from the other end. In a tick that costs next to
+nothing; the sprites of a flipped level are turned over one by one, half a
+millisecond for a hundred. What is not here is the blur, a mean of this picture
+and the last.
+
+The card also lists the sprites that touch. The game does not use that: its own
+rule is a box round each shot and enemy, asked before anything is drawn, and with
+another the demos and the network game would no longer go as they do elsewhere.
 
 ## The direct page and the stack
 
