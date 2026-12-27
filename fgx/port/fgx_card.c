@@ -724,6 +724,7 @@ void fgx_card_sprite2(SDL_Surface *surface, int x, int y, const Uint8 *data, uns
 #define PF_BUDGET  420             /* lines: 26.8 ms of the 28.57 ms tick */
 #define PF_ONE     50              /* lines one upload may take */
 #define PF_RESERVE 512             /* tiles kept for what is drawn first */
+#define LEVEL_ROOM 1400            /* and what most levels bring */
 static long tick_t0;
 unsigned fgx_card_pflines;
 
@@ -1582,7 +1583,13 @@ void fgx_card_level(void)
 {
 	if (!on)
 		return;
-	st->fresh = true;                    /* all the sheets' patterns, too */
+	/* All the sheets' patterns, too.  A level brings about a thousand and
+	 * nothing is given back, so after two or three of them there is no room
+	 * for the next one's: then it starts with the memory empty, and not in the
+	 * middle of it. */
+	if (TILES2 - next_tile2 + TILES - next_tile < LEVEL_ROOM + PF_RESERVE)
+		forget_all();
+	st->fresh = true;
 	fgxc_level = true;
 	io_reg(CR_TARGET, CT_CELLS);
 	cells(first[0], (const Uint8 *)megaData1.shapes[0].sh, sizeof megaData1.shapes[0], 72);
