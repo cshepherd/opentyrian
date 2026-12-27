@@ -506,7 +506,7 @@ static int sheet_entry(const Uint8 *data)
 	fgxd_w0 = (int)(unsigned long)data;
 	/* From the first, where they are, and the last is always it. */
 	__asm("LDX #$FFFE", "LDA fgxd_w0", "STA fgxc_sheet_lo+32",
-	    "@se_l", "INX", "INX", "CMP fgxc_sheet_lo,X", "BNE @se_l",
+	    "@she_l", "INX", "INX", "CMP fgxc_sheet_lo,X", "BNE @she_l",
 	    "STX fgxd_w0");
 	if (fgxd_w0 < 2 * NSHEET)
 	{
@@ -2067,10 +2067,10 @@ static void send_palette(void)
 		    "LDA fc_pa", "STA _fcc_fpr1", "LDA fc_pa+2", "STA _fcc_fpr1+2",
 		    "LDA fc_pb", "STA _fcc_fpr2", "LDA fc_pb+2", "STA _fcc_fpr2+2",
 		    "LDX #15",
-		    "@sp_l", "TXY", "LDA [_fcc_fpr1],Y", "AND #$00FF", "TAY",
+		    "@pal_l", "TXY", "LDA [_fcc_fpr1],Y", "AND #$00FF", "TAY",
 		    "LDA [_fcc_fpr0],Y", "STA _fcc_tmp_b",
 		    "TXA", "ASL", "TAY", "LDA _fcc_tmp_b", "STA [_fcc_fpr2],Y",
-		    "DEX", "BPL @sp_l");
+		    "DEX", "BPL @pal_l");
 	}
 	io_regs(CR_PALETTE, card_buf, 512);
 	fgx_card_regbytes += 512 + 2 * 8;

@@ -310,9 +310,9 @@ static int doc_check(void)
 	__asm(
 	    "PHP", "SEI", "PHD", "LDA #$C000", "TCD", "LDA #0", "STA snd_wrong", "SEP #$20", "MX %10",
 	    "LDAL $E100CA", "AND #$0F", "STA snd_vol", "ORA #$60", "STA $3C", "LDA #0", "STA $3E", "LDA #40", "STA $3F", "LDX #64", "LDA #1",
-	    "@k1", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "DEX", "BNE @k1",
+	    "@kc1", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "STA $3D", "INC", "DEX", "BNE @kc1",
 	    "LDA snd_vol", "ORA #$20", "STA $3C", "LDA #0", "STA $3E", "LDX #16", "LDA #1",
-	    "@k2", "STA $3D", "STA $3D", "INC", "DEX", "BNE @k2",
+	    "@kc2", "STA $3D", "STA $3D", "INC", "DEX", "BNE @kc2",
 	    "LDY #0", "@k3", "LDX #0", "LDA snd_vol", "ORA #$40", "STA $3C", "TYA", "STA $3E", "LDA #40", "STA $3F", "BRL @rd",
 	    "@k4", "DEC", "STY snd_t", "CMP snd_t", "BEQ @k5", "INC snd_wrong", "@k5", "INY", "CPY #256", "BCC @k3",
 	    "LDY #0", "@k6", "LDX #1", "LDA snd_vol", "STA $3C", "TYA", "STA $3E", "BRL @rd",
