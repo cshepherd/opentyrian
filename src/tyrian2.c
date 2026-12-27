@@ -1646,6 +1646,34 @@ static unsigned int fgx_linked(JE_byte link, bool ground, JE_byte filter, JE_byt
 	return (unsigned int)fgxd_w0;
 }
 
+/* sprintf(s, "%.1f", t / 100.0f), which takes 57 ms in a tick of 28.  A 5 at
+ * the end goes the way t / 100 went when it was made a float of 24 bits: up if
+ * what is left of t * 2^n / 100 is over a half. */
+static void fgx_countdown(char *s, unsigned t)
+{
+	unsigned k = t / 10, r = t % 10, d;
+	unsigned long v;
+
+	if (r == 5)
+	{
+		r = t % 100;
+		for (v = t; v < 100UL << 23; v <<= 1)
+			r = r >= 50 ? r * 2 - 100 : r * 2;
+		k += r > 50 || (r == 0 && (k & 1));
+	}
+	else
+		k += r > 5;
+	for (d = 1000; d > 10 && k < d; d /= 10)
+		;
+	for (; d != 0; d /= 10)
+	{
+		if (d == 1)
+			*s++ = '.';
+		*s++ = '0' + k / d % 10;
+	}
+	*s = '\0';
+}
+
 /* What fgx_shot_run found; a shot that goes on looks further from there. */
 static JE_integer fgx_first_hit(void)
 {
@@ -3559,7 +3587,11 @@ draw_player_shot_loop_end:
 		}
 
 		JE_textShade (VGAScreen, 140, 6, miscText[66], 7, (levelTimerCountdown % 20) / 3, FULL_SHADE);
+#ifdef __FGX__
+		fgx_countdown(buffer, levelTimerCountdown);
+#else
 		sprintf(buffer, "%.1f", levelTimerCountdown / 100.0f);
+#endif
 		JE_dString (VGAScreen, 100, 2, buffer, SMALL_FONT_SHAPES);
 	}
 
