@@ -13,4 +13,5 @@ for f in $S/lv/data/demo.* $S/lv/data/tyrian4.lvl; do $F put $O $f /root/levels/
 $F put $O $S/tyrian_$1.bin /root/tyrian 755 > /dev/null
 $F put $O $TYR_HARNESS/net/hw/nettest /root/nettest > /dev/null
 $F put $O $TYR_HARNESS/guest/show.sh /root/show > /dev/null
+$F put $O $TYR_HARNESS/guest/hitch.sh /root/hitch > /dev/null
 $F fsck $O | tail -1

@@ -12,7 +12,10 @@ program at this end can be told where to send:
 
 --delay MS and --jitter MS hold back and --loss PERCENT drops the game's packets,
 each way.  --noise HZ sends every MAME, in turn, a ping, a datagram for a port
-nobody has and a broadcast.  --echo PORT gives back at that port what begins with
+nobody has and a broadcast.  --lan KIND:HZ sends them what any house's network
+carries and no program here wants: arp (who has an address that is another's), udp
+(a small broadcast), big (one of 1,000 bytes), group (to a multicast address), or
+mix, all four in turn.  --echo PORT gives back at that port what begins with
 an E.  --log FILE: a line a packet of theirs: time, way, length, first four bytes."""
 import argparse, heapq, random, select, signal, socket, struct, sys, time
 
@@ -24,6 +27,7 @@ a.add_argument('--jitter', type=float, default=0)
 a.add_argument('--loss', type=float, default=0)
 a.add_argument('--seed', type=int, default=1)
 a.add_argument('--noise', type=float, default=0)
+a.add_argument('--lan', default='')
 a.add_argument('--echo', type=int, default=0)
 a.add_argument('--log')
 o = a.parse_args()
@@ -89,6 +93,24 @@ def noise(k):
             frame(mac, 0x800, udp(HOST, addrs[mac], 999, 9, b'nobody has this port' * (1 + k % 40)))
         else:
             wire.sendto(b'\xff' * 6 + HMAC + b'\x08\0' + udp(HOST, b'\xff' * 4, 999, 9, b'to all'), ends[mac])
+
+
+LAN = 'arp', 'udp', 'big', 'group'
+
+
+def lan(kind, k):
+    if kind == 'mix':
+        kind = LAN[k % 4]
+    he, all_ = bytes([10, 0, 2, 77]), b'\xff' * 6
+    if kind == 'arp':
+        f = all_ + HMAC + b'\x08\x06' + b'\0\1\x08\0\6\4\0\1' + HMAC + he + b'\0' * 6 + bytes([10, 0, 2, 100 + k % 100]) + b'\0' * 18
+    elif kind == 'group':
+        f = b'\1\0\x5e\0\0\xfb' + HMAC + b'\x08\0' + udp(he, bytes([224, 0, 0, 251]), 5353, 5353, b'm' * 150)
+    else:
+        f = all_ + HMAC + b'\x08\0' + udp(he, bytes([10, 0, 2, 255]), 137, 137, b'n' * (50 if kind == 'udp' else 1000))
+    for mac in list(ends):
+        wire.sendto(f, ends[mac])
+    count['lan'] = count.get('lan', 0) + bool(ends)
 
 
 def dhcp(mac, m):
@@ -269,6 +291,7 @@ if o.echo:
     echo = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     echo.bind(('127.0.0.1', o.echo))
 noises, next_noise = 0, time.monotonic()
+lans, next_lan = 0, time.monotonic()
 pongs = 0
 try:
     while True:
@@ -279,6 +302,12 @@ try:
                 noises += 1
                 next_noise += 1 / o.noise
             t = min(t, max(0, next_noise - time.monotonic()))
+        if o.lan:
+            if time.monotonic() >= next_lan:
+                lan(o.lan.split(':')[0], lans)
+                lans += 1
+                next_lan = time.monotonic() + 1 / float(o.lan.split(':')[1])
+            t = min(t, max(0, next_lan - time.monotonic()))
         for c in list(Tcp.all.values()):
             c.push()
             t = min(t, .2)
