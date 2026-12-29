@@ -1,6 +1,6 @@
 #!/bin/zsh
 # mkdisk.sh TAG OUT.fs: a disk to give away: FGX's release image, the game and its files, the network test (net/hw),
-# and /root/show with the demos of $TYR_WORK/lv/data (levels/mk.py), which share the game's files but for tyrian4.lvl
+# in /etc/manifest like the system's own, and /root/show with the demos of $TYR_WORK/lv/data (levels/mk.py), which share the game's files but for tyrian4.lvl
 set -e
 S=${TYR_WORK:?source env.sh first}; O=$2; F=(python3 $TYR_FGX/tools/fgxfs.py); cp $TYR_BUILD/disk/fgxrelease.fs $O
 $F mkdir $O /root/tyrian21; $F mkdir $O /root/levels
@@ -14,4 +14,5 @@ $F put $O $S/tyrian_$1.bin /root/tyrian 755 > /dev/null
 $F put $O $TYR_HARNESS/net/hw/nettest /root/nettest > /dev/null
 $F put $O $TYR_HARNESS/guest/show.sh /root/show > /dev/null
 $F put $O $TYR_HARNESS/guest/hitch.sh /root/hitch > /dev/null
+python3 $TYR_FGX/tools/reimage.py --manifest $O > $S/manifest.$$; $F put --replace $O $S/manifest.$$ /etc/manifest > /dev/null; rm $S/manifest.$$
 $F fsck $O | tail -1
