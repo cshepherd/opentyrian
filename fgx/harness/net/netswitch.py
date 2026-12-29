@@ -2,7 +2,8 @@
 
 Each MAME (mame-netwire's module, FGX_NETSWITCH=PORT) sends its Ethernet frames
 here as datagrams on 127.0.0.1.  The switch passes them on by address, answers
-ARP, ping and DHCP as 10.0.2.2 (the card in slot n is 10.0.2.(10+n)), and carries UDP to 10.0.2.2:p to 127.0.0.1:p.
+ARP, ping and DHCP as 10.0.2.2 (the card in slot n is 10.0.2.(10+n)), and carries UDP and TCP to 10.0.2.2:p to
+127.0.0.1:p.  TCP only from their side: a connection they make is one made here.
 What a machine sends from port q comes here from port q + --shift, so the
 program at this end can be told where to send:
 
@@ -144,6 +145,8 @@ def from_mame(f, end):
             dhcp(mac, q[8:ln])
         elif to == HOST:
             to_host(mac, src, sp, dp, q[8:ln])
+    elif kind == b'\x08\0' and b[9] == 6 and b[16:20] == HOST:
+        from_tcp(mac, b[12:16], b[(b[0] & 15) * 4:struct.unpack('>H', b[2:4])[0]])
     elif kind == b'\x08\0' and b[9] == 1 and b[16:20] == HOST and b[20] == 0:
         global pongs
         pongs += 1
@@ -151,6 +154,113 @@ def from_mame(f, end):
         q = b[20:struct.unpack('>H', b[2:4])[0]]
         q = b'\0\0\0\0' + q[4:]
         frame(mac, 0x800, ip(HOST, b[12:16], 1, q[:2] + struct.pack('>H', cksum(q)) + q[4:]))
+
+
+class Tcp:
+    """A connection of theirs, ended here and made again to 127.0.0.1.  Their IP packets are not options' or fragments."""
+    all, at = {}, {}
+
+    def __init__(self, mac, src, sp, dp, seq, seg):
+        self.mac, self.src, self.sp, self.dp = mac, src, sp, dp
+        self.s = socket.create_connection(('127.0.0.1', dp))
+        self.got, self.una, self.nxt = seq + 1 & M32, 1000, 1001      # theirs that is here; ours they have; ours sent
+        self.mss, self.win, self.buf, self.last, self.eof, self.fin = 536, 0, b'', time.monotonic(), False, False
+        o = seg[20:(seg[12] >> 4) * 4]
+        while o and o[0]:
+            if o[0] == 2:
+                self.mss = struct.unpack('>H', o[2:4])[0]
+            o = o[1:] if o[0] == 1 else o[o[1]:]
+        Tcp.all[mac, sp, dp] = Tcp.at[self.s.fileno()] = self
+        self.send(1000, 0x12, b'', b'\x02\x04\x05\xb4')
+        self.una = 1001
+        print('tcp: %s:%d to port %d' % (socket.inet_ntoa(src), sp, dp), flush=True)
+
+    def send(self, seq, flags, data=b'', opt=b''):
+        frame(self.mac, 0x800, ip(HOST, self.src, 6, tcp(HOST, self.src, self.dp, self.sp, seq, self.got, flags, data, opt)))
+
+    def close(self):
+        Tcp.all.pop((self.mac, self.sp, self.dp), None)
+        Tcp.at.pop(self.s.fileno(), None)
+        self.s.close()
+
+    def heard(self, seq, ack, flags, win, data):
+        if flags & 4:
+            return self.close()
+        self.win = win
+        n = ack - self.una & M32
+        if 0 < n <= len(self.buf) + self.fin:
+            self.buf, self.una, self.last = self.buf[n:], ack, time.monotonic()
+            if self.nxt - ack & M32 > 1 << 31:
+                self.nxt = ack
+            if self.fin and not self.buf and ack == self.end + 1 & M32:
+                self.fin = 'heard'
+        if data or flags & 1:
+            if seq == self.got:
+                try:
+                    self.s.sendall(data)
+                except OSError:
+                    self.send(self.nxt, 4)
+                    return self.close()
+                self.got = seq + len(data) + (flags & 1) & M32
+                if flags & 1:
+                    self.s.shutdown(socket.SHUT_WR)
+                    self.done = True
+            self.send(self.nxt, 0x10)
+        self.push()
+        if self.fin == 'heard' and getattr(self, 'done', False):
+            self.close()
+
+    def push(self):
+        if self.fin == 'heard':
+            return
+        if self.nxt != self.una and time.monotonic() - self.last > 1:   # it or its answer was lost
+            self.nxt, self.last = self.una, time.monotonic()
+        while True:
+            at = self.nxt - self.una & M32
+            d = self.buf[at:at + min(self.mss, max(0, self.win - at))]
+            if not d:
+                break
+            if at == 0:
+                self.last = time.monotonic()
+            self.send(self.nxt, 0x18, d)
+            self.nxt = self.nxt + len(d) & M32
+        if self.eof and self.nxt - self.una & M32 == len(self.buf):
+            self.fin, self.end = True, self.nxt
+            self.send(self.nxt, 0x11)
+            self.nxt = self.nxt + 1 & M32
+
+    def read(self):
+        try:
+            d = self.s.recv(65536)
+        except OSError:
+            d = b''
+        self.buf, self.eof = self.buf + d, not d
+        self.push()
+
+
+M32 = 0xFFFFFFFF
+
+
+def tcp(src, dst, sp, dp, seq, ack, flags, data=b'', opt=b''):
+    h = struct.pack('>HHIIBBHHH', sp, dp, seq, ack, (20 + len(opt)) << 2, flags, 0x4000, 0, 0) + opt + data
+    return h[:16] + struct.pack('>H', cksum(src + dst + struct.pack('>BBH', 0, 6, len(h)) + h)) + h[18:]
+
+
+def from_tcp(mac, src, seg):
+    sp, dp, seq, ack, off, flags, win = struct.unpack('>HHIIBBH', seg[:16])
+    addrs[mac] = src
+    c = Tcp.all.get((mac, sp, dp))
+    if flags & 2:
+        if c:
+            c.close()
+        try:
+            Tcp(mac, src, sp, dp, seq, seg)
+        except OSError:
+            frame(mac, 0x800, ip(HOST, src, 6, tcp(HOST, src, dp, sp, 0, seq + 1 & M32, 0x14)))
+    elif c:
+        c.heard(seq, ack, flags, win, seg[(off >> 4) * 4:])
+    elif not flags & 4:
+        frame(mac, 0x800, ip(HOST, src, 6, tcp(HOST, src, dp, sp, ack, 0, 4)))
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
@@ -169,7 +279,14 @@ try:
                 noises += 1
                 next_noise += 1 / o.noise
             t = min(t, max(0, next_noise - time.monotonic()))
-        for s in select.select([wire] + ([echo] if echo else []) + [v[0] for v in back.values()], [], [], t)[0]:
+        for c in list(Tcp.all.values()):
+            c.push()
+            t = min(t, .2)
+        for s in select.select([wire] + ([echo] if echo else []) + [v[0] for v in back.values()]
+                               + [c.s for c in Tcp.all.values() if not c.eof and len(c.buf) < 1 << 17], [], [], t)[0]:
+            if s.fileno() in Tcp.at:
+                Tcp.at[s.fileno()].read()
+                continue
             try:
                 d, who = s.recvfrom(2048)
             except ConnectionError:

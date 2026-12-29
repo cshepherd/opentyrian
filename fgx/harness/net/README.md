@@ -6,7 +6,8 @@ tick by tick. `../env.sh` first, as for the rest of the harness.
 `mame-netwire.cpp` takes the place of `src/osd/modules/netdev/taptun.cpp`: with
 `FGX_NETSWITCH=port` it sends Ethernet frames as datagrams on 127.0.0.1 to
 `netswitch.py`, which answers ARP, ping and DHCP, carries UDP between the IIgs
-and this machine, and can delay and lose the game's packets. `MAME_NET` in
+and this machine, and TCP connections that the IIgs makes to it, and can delay
+and lose the game's packets. `MAME_NET` in
 `env.local.sh` is that MAME.
 
 - `build_desktop.sh`: the desktop trace build with the network game. It has no
