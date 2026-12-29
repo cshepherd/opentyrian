@@ -14,5 +14,6 @@ $F put $O $S/tyrian_$1.bin /root/tyrian 755 > /dev/null
 $F put $O $TYR_HARNESS/net/hw/nettest /root/nettest > /dev/null
 $F put $O $TYR_HARNESS/guest/show.sh /root/show > /dev/null
 $F put $O $TYR_HARNESS/guest/hitch.sh /root/hitch > /dev/null
+$F put $O $TYR_HARNESS/guest/play.sh /root/play > /dev/null
 python3 $TYR_FGX/tools/reimage.py --manifest $O > $S/manifest.$$; $F put --replace $O $S/manifest.$$ /etc/manifest > /dev/null; rm $S/manifest.$$
 $F fsck $O | tail -1

@@ -50,6 +50,11 @@ is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
 has no stars here. It is as loud as the Control Panel says, and as Tyrian's own
 Setup does within that.
 
+With `TYR_TIMES=1` in its environment the game says at its end how many frames a
+second play had, on average and in its slowest second, and leaves each one's time
+in `/root/tyr_frames.txt`, in lines of the screen (63.7 us). Full speed is a little
+under 35. Demos (`TYR_DEMO`) do not wait for the clock, so theirs can be more.
+
 ## Loading from the card's own SD card
 
 `card.dat` has the backgrounds and the sprites as the A2FPGA card keeps them. With

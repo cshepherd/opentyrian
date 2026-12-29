@@ -33,6 +33,7 @@ void fgx_card_gauge(SDL_Surface *surface, int x, int y, int w, int h);
 void fgx_card_showvga(void);
 /* before a fade: what it fades is on the card */
 void fgx_card_fade(void);
+void trace_ended(void);           /* fgx_trace.c: TYR_TIMES */
 bool trace_virtual(void);          /* fgx_trace.c: TYR_DEMO or TYR_KEYS */
 void fgx_card_palette_now(void);
 Uint16 *fgx_card_colours(void);

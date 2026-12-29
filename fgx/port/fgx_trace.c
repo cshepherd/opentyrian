@@ -660,3 +660,61 @@ static void measured(void)
 	    ticks_n ? sum / ticks_n : 0UL, worst);
 	exit(0);
 }
+
+/* TYR_TIMES=1: when the program ends, however it was played, /root/tyr_frames.txt
+ * and tyr_card.txt as a demo leaves them, and how many frames a second play had.
+ * Frames of play that follow each other count: not the first after a menu, and
+ * not a pause, which is anything over a second.  From fgx_card_close(), which is
+ * on every way out; what a signal takes then leaves nothing to flush stdout. */
+#define LINES_S 15700U             /* the scanline clock's, a second */
+#define SECOND 35                  /* frames, at the game's full speed */
+void trace_ended(void)
+{
+	FILE *f;
+	unsigned i, d, run = 0, n = 0;
+	unsigned long sum = 0, window = 0, slowest = 0;
+	int before = 0, ingame;
+
+	if (getenv("TYR_TIMES") == NULL)
+		return;
+	f = fopen("/root/tyr_frames.txt", "w");
+	for (i = 0; i < nrec; i++)
+	{
+		ingame = rec[i] >> 15;
+		d = rec[i] & 0x7FFF;
+		if (f != NULL)
+			fprintf(f, "%d %u\n", ingame, d);
+		if (ingame && before && d < LINES_S)
+		{
+			++n;
+			sum += d;
+			window += d;
+			if (++run > SECOND)
+				window -= rec[i - SECOND] & 0x7FFF;
+			if (run >= SECOND && window > slowest)
+				slowest = window;
+		}
+		else
+		{
+			run = 0;
+			window = 0;
+		}
+		before = ingame;
+	}
+	if (f != NULL)
+		fclose(f);
+#ifdef TYR_CARD
+	card_write();
+#endif
+	if (slowest == 0)
+		printf("tyrian: too little play to time\n");
+	else
+	{
+		sum = n * 78500UL / (sum / 2);     /* tenths of a frame a second */
+		slowest = SECOND * 157000UL / slowest;
+		printf("tyrian: %u frames of play (%u marks not kept), %lu.%lu a second, "
+		    "%lu.%lu in the slowest second\n",
+		    n, nlost, sum / 10, sum % 10, slowest / 10, slowest % 10);
+	}
+	fflush(stdout);
+}

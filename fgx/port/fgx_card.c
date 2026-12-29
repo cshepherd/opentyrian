@@ -2380,6 +2380,7 @@ void fgx_card_close(void)
 	io_wr(0, 0x8F);
 	screen_ctl(0);
 	fprintf(stderr, "card: %u dropped %u order %u column %u full %u forgot\n", st->dropped, st->order, st->column, st->full, st->forgot);
+	trace_ended();
 }
 
 /* The tick to the card: the table, last drawn first, and the rest hidden;
