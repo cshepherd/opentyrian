@@ -3807,7 +3807,7 @@ draw_player_shot_loop_end:
 	if (!playerEndLevel && !skipStarShowVGA)
 	{
 #if defined(__FGX__) && defined(TYR_CARD)
-		fgx_card_frame();  /* Phase 0 C: the tick's sprites to the card */
+		fgx_card_tick();  /* Phase 0 C: the tick's sprites to the card */
 #endif
 		TRACE_CTL(trace_frame(1));
 		if (starShowVGASpecialCode == 1)
@@ -3833,6 +3833,11 @@ draw_player_shot_loop_end:
 			delayUntilElapsed();
 			TRACE_CTL(trace_to(0));
 
+#if defined(__FGX__) && defined(TYR_CARD)
+			if (fgx_card_late)
+				setFrameCountLate(frameCountMax);
+			else
+#endif
 			setFrameCount(frameCountMax);
 		}
 

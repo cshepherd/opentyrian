@@ -35,6 +35,10 @@ extern JE_word tempVolume;
 void setFrameSpeed(Uint16 speed);
 void setFrameCount(JE_word frameCount);
 void setFrameCount2(JE_word frameCount2);
+#ifdef __FGX__
+int getFrameLate(void);
+void setFrameCountLate(JE_word frameCount);
+#endif
 Uint32 getFrameCountTicks(void);
 Uint32 getFrameCount2Ticks(void);
 void delayUntilElapsed(void);

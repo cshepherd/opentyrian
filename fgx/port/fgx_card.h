@@ -9,6 +9,11 @@
 void fgx_card_init(void);
 void fgx_card_close(void);
 void fgx_card_frame(void);
+/* fgx_card_frame() for a level's tick, which may be too late to be shown */
+void fgx_card_tick(void);
+extern bool fgx_card_late;          /* -F: a late tick is made up for */
+extern unsigned fgx_card_skip;      /*   and at most one in so many not shown; 0: none */
+extern unsigned fgx_card_skipped;   /* so many were */
 void fgx_card_palette_changed(void);
 void fgx_card_sheet_loaded(const Uint8 *data);
 void fgx_card_sheet_freed(const Uint8 *data);

@@ -558,7 +558,7 @@ bool trace_virtual(void)
 	static int is = -1;
 
 	if (is < 0)
-		is = trace_autodemo != 0 || getenv("TYR_KEYS") != NULL;
+		is = (trace_autodemo != 0 || getenv("TYR_KEYS") != NULL) && getenv("TYR_REAL") == NULL;
 	return is;
 }
 
@@ -715,6 +715,10 @@ void trace_ended(void)
 		printf("tyrian: %u frames of play (%u marks not kept), %lu.%lu a second, "
 		    "%lu.%lu in the slowest second\n",
 		    n, nlost, sum / 10, sum % 10, slowest / 10, slowest % 10);
+#ifdef TYR_CARD
+		if (fgx_card_late)
+			printf("tyrian: %u pictures of play left out\n", fgx_card_skipped);
+#endif
 	}
 	fflush(stdout);
 }

@@ -35,6 +35,8 @@
 
 #ifdef __FGX__
 extern int fgx_pad_slot;       /* fgx_joystick.c */
+extern bool fgx_card_late;     /* fgx_card.c */
+extern unsigned fgx_card_skip;
 #endif
 
 JE_boolean richMode = false, constantPlay = false, constantDie = false;
@@ -54,6 +56,9 @@ void JE_paramCheck(int argc, char *argv[])
 		{ 'j', 'j', "no-joystick",       false },
 #ifdef __FGX__
 		{ 'S', 'S', "snes-max",          true },
+#ifdef TYR_CARD
+		{ 'F', 'F', "frame-skip",        true },
+#endif
 #endif
 		{ 'x', 'x', "no-xmas",           false },
 		
@@ -101,6 +106,10 @@ void JE_paramCheck(int argc, char *argv[])
 			logInfo("  -j, --no-joystick            Disable joystick/gamepad input");
 #ifdef __FGX__
 			logInfo("  -S, --snes-max=SLOT          Play with the SNES MAX card in slot SLOT");
+#ifdef TYR_CARD
+			logInfo("  -F, --frame-skip=N           Where a level is late, make up for it afterwards and");
+			logInfo("                               leave out up to one picture in N (2 to 9; 0: none)");
+#endif
 #endif
 			logInfo("  -x, --no-xmas                Disable Christmas mode");
 			logInfo("  -t, --data=DIR               Set Tyrian data directory");
@@ -134,6 +143,18 @@ void JE_paramCheck(int argc, char *argv[])
 				exit(EXIT_FAILURE);
 			}
 			break;
+
+#ifdef TYR_CARD
+		case 'F':
+			fgx_card_late = true;
+			fgx_card_skip = option.arg[0] - '0';
+			if (fgx_card_skip == 1 || fgx_card_skip > 9 || option.arg[1] != '\0')
+			{
+				logError("%s: --frame-skip is 2 to 9, one picture in so many, or 0", argv[0]);
+				exit(EXIT_FAILURE);
+			}
+			break;
+#endif
 #endif
 
 		case 'x':

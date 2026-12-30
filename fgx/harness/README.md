@@ -19,7 +19,8 @@ They are for zsh and macOS, with MAME built from FGX's tree and the patches in
 - `guest/`: the scripts the manifests stage on the FGX disk as `/root/rt.sh`.
 - `manifests/`: the tests; `setup.sh` puts them in FGX's `tools/mame_test/tests/`.
 - `mkdisk.sh TAG OUT.fs`: a disk to give away, on FGX's release image, with
-  `/root/show`, which flies the levels of `levels/mk.py`.
+  `/root/show`, which flies the levels of `levels/mk.py`, and `/root/skip`, which
+  flies one of them at a game's pace with and without `-F`.
 - `sdcard.py DISK.fs CARD.img`: a whole SD card to start from, made of one.
 - `release.sh TAG`: what a disk is checked for before anyone gets it.
 - `net.py DIR`, `excess.py DIR`: a card run's ticks less what is uploaded ahead

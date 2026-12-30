@@ -53,7 +53,13 @@ Setup does within that.
 With `TYR_TIMES=1` in its environment the game says at its end how many frames a
 second play had, on average and in its slowest second, and leaves each one's time
 in `/root/tyr_frames.txt`, in lines of the screen (63.7 us). Full speed is a little
-under 35. Demos (`TYR_DEMO`) do not wait for the clock, so theirs can be more.
+under 35. Demos (`TYR_DEMO`) do not wait for the clock, so theirs can be more,
+unless `TYR_REAL=1` says that they are to.
+
+On a machine that does not keep up in the busiest scenes, `-F N` makes up for time
+lost there in the frames after, and leaves out up to one picture in N (2 to 9) while
+the game is late. The game itself is played whole either way, tick for tick, so what
+is left out changes nothing in it. `-F 0` makes up for lost time and leaves nothing out.
 
 ## Loading from the card's own SD card
 

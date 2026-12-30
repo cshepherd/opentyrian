@@ -75,6 +75,33 @@ void setFrameCount(JE_word frameCount)  // FKA NortSong.frameCount
 	frameCountEnd += (Uint32)frameCount * framePeriod;
 }
 
+#ifdef __FGX__
+// How late the frame is, in milliseconds; less than 0: early.
+int getFrameLate(void)
+{
+	Sint32 diff = (SDL_GetTicks() << 10) - frameCountEnd;
+	return diff > 0x7FFFFFL ? 0x1FFF : (int)(diff >> 10);
+}
+
+// setFrameCount() where time that was lost may be made up (-F): it keeps what is
+// under one timer period, and this up to three, which the frames after it that
+// have time to spare take off.  Sixteen are a stop, for a menu or a level to be
+// loaded, and not a late frame.
+void setFrameCountLate(JE_word frameCount)
+{
+	Uint32 now = SDL_GetTicks() << 10;
+	Sint32 diff = now - frameCountEnd;
+	if (diff >= (Sint32)framePeriod * 16 || diff < framePeriod)
+		setFrameCount(frameCount);
+	else
+	{
+		if (diff >= (Sint32)framePeriod * 3)
+			frameCountEnd = now - (Uint32)diff % framePeriod - (Uint32)framePeriod * 2;
+		frameCountEnd += (Uint32)frameCount * framePeriod;
+	}
+}
+#endif
+
 void setFrameCount2(JE_word frameCount2)  // FKA NortSong.frameCount2
 {
 	// Keep the partial timer period that has already elapsed.

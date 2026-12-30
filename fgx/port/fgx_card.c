@@ -2383,6 +2383,48 @@ void fgx_card_close(void)
 	trace_ended();
 }
 
+/* The drawing of a tick is over, shown or not: ready for the next one's. */
+static void tick_over(void)
+{
+	tblp = (char *)tbl + MAXDESC * 8;
+	ndesc = 0;
+	st->expect = st->seen;
+	st->seen = 0;
+	st->places[12] = 1;
+	fgxc_show = st->expect & 4 ? SHOW | BEHIND_A : st->expect & 16 ? SHOW | BEHIND_C : SHOW;
+	st->fx_want.kind = st->fx_want.hue = st->fx_want.layers = 0;
+}
+
+/* -F: a tick that is late already when its picture could go to the card is
+ * played, and not shown: the card keeps the last one, whole.  What the picture
+ * would have changed, the HUD, the palette, the layers, is still noted as not
+ * sent, and goes with the next.  Late is half of what setFrameCountLate()
+ * makes up.  TYR_SKIP=1 calls every tick late, for a test. */
+#define LATE 21                    /* ms */
+bool fgx_card_late;
+unsigned fgx_card_skip, fgx_card_skipped;
+
+void fgx_card_tick(void)
+{
+	static unsigned since;
+	static int test = -1;
+
+	if (fgx_card_skip != 0 && on)
+	{
+		if (test < 0)
+			test = getenv("TYR_SKIP") != NULL;
+		if (++since >= fgx_card_skip && !st->page_full && (test || getFrameLate() > LATE))
+		{
+			since = 0;
+			++fgx_card_skipped;
+			fgx_card_ndesc = 0;
+			tick_over();
+			return;
+		}
+	}
+	fgx_card_frame();
+}
+
 /* The tick to the card: the table, last drawn first, and the rest hidden;
  * the HUD's changes; and where the layers are. */
 void fgx_card_frame(void)
@@ -2406,7 +2448,6 @@ void fgx_card_frame(void)
 			flip_sprites();
 		if (memcmp(&st->fx, &st->fx_want, sizeof st->fx) != 0)
 			fx_apply();
-		st->fx_want.kind = st->fx_want.hue = st->fx_want.layers = 0;
 	}
 	n = ndesc;
 	i = n > shown ? n : shown;
@@ -2418,7 +2459,6 @@ void fgx_card_frame(void)
 		memset(card_buf, 0, (i - n) * 8);
 		io_regs(CR_TABLE + n * 8, card_buf, (i - n) * 8);
 	}
-	tblp = (char *)tbl + MAXDESC * 8;
 	hud();
 	io_regs(CR_PLACES + 8, st->places, 12);
 	st->layers = 1 | 8 | st->seen;
@@ -2436,14 +2476,10 @@ void fgx_card_frame(void)
 	    "LDA #$64", "STAL $E0C0B7", "LDA #$01", "STAL $E0C0BC",
 	    "LDA fgxd_w0", "STAL $E0C0BD",
 	    "PLP", "MX %00");
-	st->expect = st->seen;
-	st->seen = 0;
-	st->places[12] = 1;
-	fgxc_show = st->expect & 4 ? SHOW | BEHIND_A : st->expect & 16 ? SHOW | BEHIND_C : SHOW;
 	fgx_card_regbytes += i * 8 + 2 * ((i * 8 + 63) / 64) + 3 + 15;
 	fgx_card_ndesc = n;
 	shown = n;
-	ndesc = 0;
+	tick_over();
 	fgx_card_lines += lines_since(t0);
 	prefetch();
 }
