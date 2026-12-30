@@ -1,4 +1,5 @@
-/* FGX: src/joystick.c for the SNES MAX, a slot card with two SNES pads.
+/* FGX: src/joystick.c for the SNES MAX, a slot card with two SNES pads, and for the
+ * game controllers on the A2FPGA card's USB port, /dev/joy0 and joy1.
  *
  * The header's API, but a pad is always eight buttons and a cross, so there
  * are no axes or hats to read, calibrate or parse: the cross is the
@@ -13,18 +14,28 @@
  * always up.
  *
  * There is no way to ask what card a slot has, so the slot is the player's to
- * give (--snes-max), and no slot is touched without it. */
+ * give (--snes-max), and no slot is touched without it.
+ *
+ * A USB controller is taken for a SNES pad, its buttons by where they are: the lower
+ * one is B, and the triggers are L and R too.  The left stick is the cross.  The first
+ * is pad 1, together with the SNES MAX's.  They come and go. */
 #include "joystick.h"
 
 #include "config.h"
 
+#ifdef TYR_CARD
+#include "fgx_card.h"
+#endif
 #include "keyboard.h"
 #include "logging.h"
 #include "nortsong.h"
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/joystick.h>
 
 int joystick_repeat_delay = 300; // milliseconds, repeat delay for buttons
 bool joydown = false;            // any joystick buttons down, updated by poll_joysticks()
@@ -43,6 +54,7 @@ extern int fgxd_w0, fgxd_w1;
 #define PAD_RIGHT 0x0100
 #define PAD_DOWN  0x0400
 #define PAD_LEFT  0x0200
+#define STICK 48                 /* of 127: this far is a direction */
 
 /* a button's number in an assignment: its bit, name */
 static const unsigned int button_bit[BUTTONS] = {
@@ -52,6 +64,10 @@ static const char button_name[BUTTONS][7] = {
 static const char action_name[6][16] = {
 	"fire", "change fire", "left sidekick", "right sidekick", "menu", "pause" };
 static const unsigned int direction_bit[4] = { PAD_UP, PAD_RIGHT, PAD_DOWN, PAD_LEFT };
+
+static int usb[PADS] = { -1, -1 };  /* open, if there may be controllers */
+static unsigned int usb_wait[PADS]; /* looks until one that is not there is asked for */
+#define USB_WAIT 64
 
 static unsigned int pad_raw;     /* pad 1, before it is found impossible */
 
@@ -63,7 +79,7 @@ static bool possible(unsigned int p)
 	       (p & (PAD_LEFT | PAD_RIGHT)) != (PAD_LEFT | PAD_RIGHT);
 }
 
-static void read_pads(void)
+static void read_snes(void)
 {
 	fgxd_w0 = fgx_pad_slot << 4;
 	/* _fcc_fpr0: pad 1, pad 2.  X: the slot; Y: how many more. */
@@ -86,6 +102,75 @@ static void read_pads(void)
 		fgx_pad[1] = 0;
 }
 
+/* The buttons of USB controller j, as a SNES pad's. */
+static unsigned int read_usb(int j)
+{
+	static const unsigned int as[12] = {     /* from JP_UP on */
+		PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT,
+		0x8000, 0x0080, 0x4000, 0x0040,      /* B, A, Y, X */
+		0x0020, 0x0010, 0x0020, 0x0010 };    /* L, R */
+	static struct joypad jp;
+	static unsigned int was[PADS], is[PADS], last[PADS];
+	static bool rest[PADS];
+	unsigned int b, down, i;
+
+	if (usb[j] < 0 || (usb_wait[j] != 0 && --usb_wait[j] != 0))
+		return 0;
+	/* Asking is 1.8 ms on a 10 MHz TransWarp, so a level that is late does it
+	 * every other tick. */
+#ifdef TYR_CARD
+	if (fgxc_level && frameWasLate && (rest[j] = !rest[j]))
+		return last[j];
+#endif
+	if (ioctl(usb[j], JOY_GETPAD, &jp) < 0 || !(jp.jp_flags & JPF_THERE))
+	{
+		usb_wait[j] = USB_WAIT;
+		last[j] = 0;
+		return 0;
+	}
+	b = jp.jp_buttons | jp.jp_pressed;       /* a tap between two looks, too */
+	if (b != was[j])
+	{
+		was[j] = b;
+		down = (b & JP_CREATE ? 0x2000 : 0) | (b & JP_OPTIONS ? 0x1000 : 0);
+		for (i = 0; i < 12; i++, b >>= 1)
+			if (b & 1)
+				down |= as[i];
+		is[j] = down;
+	}
+	down = is[j];
+	if ((down & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) == 0)
+	{
+		if (jp.jp_lx < -STICK) down |= PAD_LEFT;
+		if (jp.jp_lx > STICK)  down |= PAD_RIGHT;
+		if (jp.jp_ly < -STICK) down |= PAD_UP;
+		if (jp.jp_ly > STICK)  down |= PAD_DOWN;
+	}
+	last[j] = down;
+	return down;
+}
+
+/* How many pads there are: the SNES MAX has two, there or not. */
+static void count_pads(void)
+{
+	if (fgx_pad_slot != 0)
+		joysticks = PADS;
+	else
+		joysticks = usb[1] >= 0 && usb_wait[1] == 0 ? 2 : usb[0] >= 0 && usb_wait[0] == 0 ? 1 : 0;
+}
+
+static void read_pads(int j)                /* pad j, or less than 0: both */
+{
+	if (fgx_pad_slot != 0)
+		read_snes();
+	else
+		fgx_pad[0] = fgx_pad[1] = 0;
+	if (j != 1)
+		fgx_pad[0] |= read_usb(0);
+	if (j != 0)
+		fgx_pad[1] |= read_usb(1);
+}
+
 /* Is there a pad to read?  A slot set to the IIgs's own port in the Control
  * Panel, not to "Your Card", does not reach its card: a read is whatever was
  * on the bus last, which would play the game by itself.  Asked before the
@@ -105,7 +190,7 @@ bool fgx_pads_there(void)
 	}
 	for (n = 0; n < 60; n++)
 	{
-		read_pads();
+		read_snes();
 		p = pad_raw;
 		if (!possible(p))
 		{
@@ -162,7 +247,7 @@ void poll_joystick(int j)
 {
 	if (j >= joysticks)
 		return;
-	read_pads();
+	read_pads(j);
 	update(j, fgx_pad[j]);
 }
 
@@ -171,9 +256,10 @@ void poll_joysticks(void)
 {
 	joydown = false;
 
-	if (joysticks == 0)
+	if (joystick == NULL)
 		return;
-	read_pads();
+	read_pads(-1);
+	count_pads();                    /* here, and not in a level, for one that has come */
 	update(0, fgx_pad[0]);
 	update(1, fgx_pad[1]);
 }
@@ -224,24 +310,33 @@ void init_joysticks(void)
 {
 	int j;
 
-	if (ignore_joystick || fgx_pad_slot == 0)
+	if (ignore_joystick)
 		return;
 
+	usb[0] = open("/dev/joy0", O_RDWR);
+	usb[1] = open("/dev/joy1", O_RDWR);
+	if (fgx_pad_slot == 0 && usb[0] < 0 && usb[1] < 0)
+		return;
 	joystick = calloc(PADS, sizeof(*joystick));
 	if (joystick == NULL)
 		return;
-	joysticks = PADS;
 	for (j = 0; j < PADS; j++)
 		if (!load_joystick_assignments(&opentyrian_config, j))
 			reset_joystick_assignments(j);
-	logInfo("SNES MAX in slot %d.", fgx_pad_slot);
+	if (fgx_pad_slot != 0)
+		logInfo("SNES MAX in slot %d.", fgx_pad_slot);
+	read_pads(-1);
+	count_pads();
+	for (j = 0; j < PADS; j++)
+		if (usb[j] >= 0 && usb_wait[j] == 0)
+			logInfo("Game controller %d on the A2FPGA card.", j + 1);
 }
 
 void deinit_joysticks(void)
 {
 	int j;
 
-	for (j = 0; j < joysticks; j++)
+	for (j = 0; joystick != NULL && j < PADS; j++)
 		save_joystick_assignments(&opentyrian_config, j);
 	joysticks = 0;
 }
@@ -267,7 +362,10 @@ void reset_joystick_assignments(int j)
 	joystick[j].threshold = 5;
 }
 
-static const char *pad_name(int j) { return j == 0 ? "SNES MAX 1" : "SNES MAX 2"; }
+static const char *pad_name(int j)   /* each kind has its own buttons in the file */
+{
+	return fgx_pad_slot != 0 ? (j == 0 ? "SNES MAX 1" : "SNES MAX 2") : j == 0 ? "USB 1" : "USB 2";
+}
 
 bool load_joystick_assignments(Config *config, int j)
 {
@@ -339,7 +437,7 @@ bool detect_joystick_assignment(int j, Joystick_assignment *assignment)
 {
 	unsigned int old, now, b;
 
-	read_pads();
+	read_pads(j);
 	old = fgx_pad[j];
 	for (;;)
 	{
@@ -348,7 +446,7 @@ bool detect_joystick_assignment(int j, Joystick_assignment *assignment)
 		handleSdlEvents();
 		if (hasInput(INPUT_NO_MOTION))
 			return false;
-		read_pads();
+		read_pads(j);
 		now = fgx_pad[j] & ~old;
 		old = fgx_pad[j];
 		for (b = 0; b < BUTTONS; b++)

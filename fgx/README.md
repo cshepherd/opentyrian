@@ -43,10 +43,26 @@ but shows nothing. The game can draw in software, slowly: take `-DTYR_NODRAW
 
 ## Playing it
 
-    cd /root/tyrian21; /root/tyrian -S 4
+    cd /root/tyrian21; /root/tyrian         # or /root/tyrian -S 4
 
-`-S` is the slot of a SNES MAX with a pad; without it the keyboard plays. `-s`
-is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
+A game controller on the A2FPGA card's USB port, a PlayStation 5's, an Xbox's or most
+others, needs nothing but to be plugged in; FGX's `docs/game-controllers.md` in `a2fpga/`
+says what the card needs for that. `-S` is the slot of a SNES MAX with a pad. On either
+the lower and the right button fire, the left and the upper change the rear gun's
+pattern, the shoulder buttons are the sidekicks, Select (Create, View) is the menu and
+Start (Options, Menu) a pause. A USB controller's triggers are its shoulder buttons too,
+and its left stick is the cross. A second one is player 2's.
+
+The keyboard plays with or without them: the arrows, Space to fire, Return for the rear
+gun's pattern, Control and Option for the sidekicks, Escape and P. Setup changes any of
+these. Only some rear guns have a second pattern, and a new game starts with no rear
+gun; the front gun has one. In a level the keyboard is asked for its own codes, so any
+number of keys can be held, but Control-Reset has to be pressed twice. That needs the
+sound's interrupt, and an accelerator that does not slow down for the keyboard's
+controller (MAME's does): else, with `-s`, or from a terminal, a key is what the console
+makes of it, one at a time. `TYR_TTY=1` in the environment has it so anyway.
+
+`-s` is no sound, and `-x` skips the Christmas question. The jukebox, under Setup,
 has no stars here. It is as loud as the Control Panel says, and as Tyrian's own
 Setup does within that.
 
@@ -56,10 +72,10 @@ in `/root/tyr_frames.txt`, in lines of the screen (63.7 us). Full speed is a lit
 under 35. Demos (`TYR_DEMO`) do not wait for the clock, so theirs can be more,
 unless `TYR_REAL=1` says that they are to.
 
-On a machine that does not keep up in the busiest scenes, `-F N` makes up for time
-lost there in the frames after, and leaves out up to one picture in N (2 to 9) while
-the game is late. The game itself is played whole either way, tick for tick, so what
-is left out changes nothing in it. `-F 0` makes up for lost time and leaves nothing out.
+A machine that does not keep up in the busiest scenes makes up for time lost there in
+the frames after, and leaves out up to one picture in three while the game is late. The
+game itself is played whole, tick for tick, so what is left out changes nothing in it.
+`-F N` is up to one in N, 2 to 9, and `-F 0` leaves nothing out.
 
 ## Loading from the card's own SD card
 

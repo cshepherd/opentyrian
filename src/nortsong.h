@@ -37,6 +37,7 @@ void setFrameCount(JE_word frameCount);
 void setFrameCount2(JE_word frameCount2);
 #ifdef __FGX__
 int getFrameLate(void);
+extern bool frameWasLate;
 void setFrameCountLate(JE_word frameCount);
 #endif
 Uint32 getFrameCountTicks(void);

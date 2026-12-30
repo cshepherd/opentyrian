@@ -87,10 +87,13 @@ int getFrameLate(void)
 // under one timer period, and this up to three, which the frames after it that
 // have time to spare take off.  Sixteen are a stop, for a menu or a level to be
 // loaded, and not a late frame.
+bool frameWasLate;  // by 4 ms or more
+
 void setFrameCountLate(JE_word frameCount)
 {
 	Uint32 now = SDL_GetTicks() << 10;
 	Sint32 diff = now - frameCountEnd;
+	frameWasLate = diff >= (4 << 10);
 	const Uint32 two = (Uint32)framePeriod + framePeriod;
 	if (diff >= (Sint32)(two + framePeriod))
 	{
