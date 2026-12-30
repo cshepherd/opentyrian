@@ -20,6 +20,7 @@
 
 #include <string.h>
 
+#ifndef __FGX__  // not used, and code has a limit there
 MemWriter memWriterSplit(MemWriter *writer, size_t size)
 {
 	writer->error |= writer->size < size;
@@ -34,6 +35,7 @@ MemWriter memWriterSplit(MemWriter *writer, size_t size)
 
 	return (MemWriter) { data, size, false };
 }
+#endif
 
 void memWriterSkip(MemWriter *writer, size_t size)
 {
@@ -122,6 +124,7 @@ void memWriteU16(MemWriter *writer, uint16_t value)
 	writer->size -= 2;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 void memWriteU16Array(MemWriter *writer, const uint16_t *values, size_t count)
 {
 	writer->error |= writer->size / 2 < count;
@@ -137,6 +140,7 @@ void memWriteU16Array(MemWriter *writer, const uint16_t *values, size_t count)
 		writer->size -= 2;
 	}
 }
+#endif
 
 static inline void storeU16BE(uint8_t *data, uint16_t value)
 {
@@ -178,6 +182,7 @@ void memWriteU32(MemWriter *writer, uint32_t value)
 	writer->size -= 4;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 void memWriteU32Array(MemWriter *writer, const uint32_t *values, size_t count)
 {
 	writer->error |= writer->size / 4 < count;
@@ -193,3 +198,4 @@ void memWriteU32Array(MemWriter *writer, const uint32_t *values, size_t count)
 		writer->size -= 4;
 	}
 }
+#endif

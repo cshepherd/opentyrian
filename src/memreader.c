@@ -165,6 +165,7 @@ uint32_t memReadU32(MemReader *reader)
 	return value;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 void memReadU32Array(MemReader *reader, uint32_t *values, size_t count)
 {
 	reader->error |= reader->size / 4 < count;
@@ -187,3 +188,4 @@ void memReadU32Array(MemReader *reader, uint32_t *values, size_t count)
 		reader->size -= 4;
 	}
 }
+#endif

@@ -105,6 +105,7 @@ void config_init(Config *config)
 	config->sections = NULL;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 void config_deinit(Config *config)
 {
 	assert(config != NULL);
@@ -119,6 +120,7 @@ void config_deinit(Config *config)
 	free(config->sections);
 	config->sections = NULL;
 }
+#endif
 
 /* config section manipulators -- internal */
 
@@ -167,6 +169,7 @@ ConfigSection *config_add_section_len(Config *config, const char *type, size_t t
 	return section;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 ConfigSection *config_find_sections(Config *config, const char *type, ConfigSection **save)
 {
 	assert(config != NULL);
@@ -187,6 +190,7 @@ ConfigSection *config_find_sections(Config *config, const char *type, ConfigSect
 	
 	return section < sections_end ? section : NULL;
 }
+#endif
 
 ConfigSection *config_find_section(Config *config, const char *type, const char *name)
 {
@@ -353,12 +357,14 @@ bool config_get_string_option(const ConfigSection *section, const char *key, con
 	return false;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 const char *config_get_or_set_string_option(ConfigSection *section, const char *key, const char *value)
 {
 	if (!config_get_string_option(section, key, &value))
 		config_set_string_option_len(section, key, strlen(key), value, value == NULL ? 0 : strlen(value));
 	return value;
 }
+#endif
 
 static const char *const bool_values[][2] = 
 {
@@ -399,12 +405,14 @@ bool config_get_bool_option(const ConfigSection *section, const char *key, bool 
 	return false;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 bool config_get_or_set_bool_option(ConfigSection *section, const char *key, bool value, ConfigBoolStyle style)
 {
 	if (!config_get_bool_option(section, key, &value))
 		config_set_bool_option(section, key, value, style);
 	return value;
 }
+#endif
 
 void config_set_int_option(ConfigSection *section, const char *key, int value)
 {
@@ -438,12 +446,14 @@ bool config_get_int_option(const ConfigSection *section, const char *key, int *o
 	return false;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 int config_get_or_set_int_option(ConfigSection *section, const char *key, int value)
 {
 	if (!config_get_int_option(section, key, &value))
 		config_set_int_option(section, key, value);
 	return value;
 }
+#endif
 
 void config_set_uint_option(ConfigSection *section, const char *key, unsigned int value)
 {
@@ -477,12 +487,14 @@ bool config_get_uint_option(const ConfigSection *section, const char *key, unsig
 	return false;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 unsigned int config_get_or_set_uint_option(ConfigSection *section, const char *key, unsigned int value)
 {
 	if (!config_get_uint_option(section, key, &value))
 		config_set_uint_option(section, key, value);
 	return value;
 }
+#endif
 
 /* config option accessors/manipulators -- by reference */
 
@@ -530,6 +542,7 @@ ConfigOption *config_add_value_len(ConfigOption *option, const char *value, size
 	return option;
 }
 
+#ifndef __FGX__  // not used, and code has a limit there
 ConfigOption *config_remove_value(ConfigOption *option, unsigned int i)
 {
 	assert(option != NULL);
@@ -567,6 +580,7 @@ ConfigOption *config_remove_value(ConfigOption *option, unsigned int i)
 	
 	return option;
 }
+#endif
 
 const char *config_get_value(const ConfigOption *option)
 {
