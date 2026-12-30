@@ -2395,14 +2395,14 @@ static void tick_over(void)
 	st->fx_want.kind = st->fx_want.hue = st->fx_want.layers = 0;
 }
 
-/* -F: a tick that is late already when its picture could go to the card is
+/* -F, one in 3 unless it is given: a tick that is late already when its picture could go to the card is
  * played, and not shown: the card keeps the last one, whole.  What the picture
  * would have changed, the HUD, the palette, the layers, is still noted as not
  * sent, and goes with the next.  Late is half of what setFrameCountLate()
  * makes up.  TYR_SKIP=1 calls every tick late, for a test. */
 #define LATE 21                    /* ms */
-bool fgx_card_late;
-unsigned fgx_card_skip, fgx_card_skipped;
+bool fgx_card_late = true;
+unsigned fgx_card_skip = 3, fgx_card_skipped;
 
 void fgx_card_tick(void)
 {
