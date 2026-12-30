@@ -389,6 +389,24 @@ static void release(void)
 	in->held = 0;
 }
 
+/* Whether to ask for keys.  Asking is a select(), 2.3 ms of a tick's 28.7 on a
+ * 10 MHz TransWarp with what it puts out of the cache.  They wait to be read, so in
+ * a level it is done every other tick, and with a pad every eighth: what the
+ * keyboard is for is then the menu and a pause.  Not where a whole picture is up,
+ * as the menu's: it may ask once for each one that it draws. */
+extern int fgx_pad_slot;           /* fgx_joystick.c */
+static bool keys_due(void)
+{
+#ifdef TYR_CARD
+	static unsigned n;
+
+	if (fgxc_level && !fgxp_tracking && ++n < (fgx_pad_slot != 0 ? 8 : 2))
+		return false;
+	n = 0;
+#endif
+	return true;
+}
+
 static void read_keys(void)
 {
 	static const int arrow[4] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT };
@@ -462,7 +480,8 @@ int SDL_PollEvent(SDL_Event *e)
 		{
 			if (in->held != 0 && (Sint32)(SDL_GetTicks() - in->until) >= 0)
 				release();
-			read_keys();
+			if (keys_due())
+				read_keys();
 		}
 		in->drained = true;
 		if (in->n == 0)

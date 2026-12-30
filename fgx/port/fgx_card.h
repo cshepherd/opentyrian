@@ -74,6 +74,7 @@ extern unsigned fgx_card_ndesc, fgx_card_uploads;
 extern unsigned fgx_card_pflines, fgx_card_pftiles;
 
 extern bool fgx_card_on;
+extern bool fgxc_level;            /* on, and what goes to game_screen is a level's */
 extern const Uint8 *fgxc_data;
 extern Uint16 *fgxc_tiles;
 extern unsigned fgxc_slots, fgxc_n;

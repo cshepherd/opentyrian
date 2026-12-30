@@ -91,14 +91,16 @@ void setFrameCountLate(JE_word frameCount)
 {
 	Uint32 now = SDL_GetTicks() << 10;
 	Sint32 diff = now - frameCountEnd;
-	if (diff >= (Sint32)framePeriod * 16 || diff < framePeriod)
-		setFrameCount(frameCount);
-	else
+	const Uint32 two = (Uint32)framePeriod + framePeriod;
+	if (diff >= (Sint32)(two + framePeriod))
 	{
-		if (diff >= (Sint32)framePeriod * 3)
-			frameCountEnd = now - (Uint32)diff % framePeriod - (Uint32)framePeriod * 2;
-		frameCountEnd += (Uint32)frameCount * framePeriod;
+		frameCountEnd = now - (Uint32)diff % framePeriod;
+		if (diff < (Sint32)(two << 3))
+			frameCountEnd -= two;
 	}
+	else if (-diff >= framePeriod)
+		frameCountEnd = now + (Uint32)-diff % framePeriod;
+	frameCountEnd += frameCount == 2 ? two : (Uint32)frameCount * framePeriod;
 }
 #endif
 
