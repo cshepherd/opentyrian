@@ -102,6 +102,14 @@ long ticks(void);
 #define M_FRAMEH  0x0648        /* M_FRAME's high word */
 #define M_LOOPED  0x064A        /* a track has gone round */
 #define M_GLU     0x064C        /* the sound control for registers: $20, and the system volume */
+#define M_KON     0x0650        /* the keyboard is asked for its codes */
+#define M_KN      0x0652        /* how much of an answer is to come */
+#define M_KW      0x0654        /* ticks since it was asked */
+#define M_KH      0x0656        /* the ring's next to write, and to read */
+#define M_KL      0x0658
+#define M_KS      0x065A        /* $C027 as it was */
+#define M_KRST    0x065C        /* Reset was pressed */
+#define M_KR      0x0660        /* the ring, 32 */
 #define M_SONG    0x0700        /* doc.mus's part of a song; its BASE */
 
 static char *snd_m;
@@ -267,7 +275,24 @@ static void snd_install(void)
 	    "TXA", "ADC #$D2", "STA $3E", "LDA |$00E8,X", "STA $3D", "STA $3D",
 	    "TXA", "ADC #$B2", "STA $3E", "LDA |$0290,X", "STA $3D", "ORA #$10", "STA $3D",
 	    "@s2", "INX", "INX", "CPX #12", "BCC @s1",
-	    "@t_x", "REP #$20", "MX %00", "PLD", "PLB", "RTL",
+
+	    /* the keyboard, a byte a tick: an answer's first, its others, and
+	     * then the next question */
+	    "@t_x", "LDA |$0650", "BEQ @q_x",
+	    "LDA $27", "AND #$20", "BEQ @q_w",
+	    "LDA $26", "LDX |$0652", "BNE @q_c",
+	    "CMP #$80", "BCC @q_w", "AND #$07", "BEQ @q_a", "INC", "STA |$0652", "BRA @q_x",
+	    "@q_c", "DEC |$0652", "CMP #$7F", "BEQ @q_r", "CMP #$FF", "BEQ @q_d",
+	    "LDX |$0656", "STA |$0660,X", "TXA", "INC", "AND #$1F", "STA |$0656",
+	    "@q_d", "LDA |$0652", "BNE @q_x",
+	    "@q_a", "LDA $27", "LSR", "BCS @q_x", "LDA #$C2", "STA $26", "STZ |$0654", "BRA @q_x",
+	    "@q_w", "INC |$0654", "LDA |$0654", "CMP #30", "BCC @q_x", "STZ |$0652", "BRA @q_a",
+	    /* Reset: 5, 1 */
+	    "@q_r", "STZ |$0650", "STA |$065C", "LDA #5", "LDY #2",
+	    "@q_r1", "PHA", "LDX #4000",
+	    "@q_r2", "LDA $27", "AND #$20", "BEQ @q_r3", "LDA $26", "@q_r3", "LDA $27", "LSR", "BCC @q_r4", "DEX", "BNE @q_r2",
+	    "@q_r4", "PLA", "STA $26", "LDA #1", "DEY", "BNE @q_r1",
+	    "@q_x", "REP #$20", "MX %00", "PLD", "PLB", "RTL",
 
 	    /* snd_m's bank in the code, and where the tick is for the kernel */
 	    "@in", "PHB", "LDA snd_bank", "PHK", "PLB", "SEP #$20", "MX %10", "STA |@b1+1", "REP #$20", "MX %00", "PLB",
@@ -788,10 +813,147 @@ bool init_audio(void)
 	return true;
 }
 
+/* The keyboard's own codes, for a level (fgx_sdl.c).  The console has
+ * characters: not when a key comes up, nor two that are down.  But the IIgs's
+ * keyboard controller can be told not to look at the keyboard itself, and asked
+ * for what it says instead: $C2 is answered with $80, nothing, or $81 and two
+ * codes, of keys that went down or, with bit 7, up, $FF for none.  An answer
+ * takes it 3.5 ms and comes a byte at a time, 2 ms apart, so the tick does it.
+ *
+ * Command 3 is to forget the keys that are down, or one of them goes on repeating for
+ * good, and Control or Option stays; 4, 1 and 5, 1 are not to look, and to look again:
+ * the 1 has to follow at once.  The ROM has an interrupt on for when there is a byte,
+ * which FGX has nothing to take, so it is off here.
+ *
+ * Control-Reset is the controller's own as well, and so does nothing.  The tick
+ * sees Reset's code, 7F, and gives the keyboard back, even when the game hangs: the
+ * second time it works. */
+static int kb_status(void)
+{
+	fgxd_w0 = 0;
+	__asm("SEP #$20", "LDAL $E0C027", "STA fgxd_w0", "REP #$20");
+	return fgxd_w0;
+}
+
+static void kb_int(int s)
+{
+	fgxd_w0 = s;
+	__asm("SEP #$20", "LDA fgxd_w0", "STAL $E0C027", "REP #$20");
+}
+
+/* When it has taken the last one.  What it has to say meanwhile is lost: it
+ * takes no more until that is read. */
+static void kb_tell(int c)
+{
+	int s, n;
+
+	for (n = 0; n < 8000 && ((s = kb_status()) & 0x21) != 0; n++)
+		if (s & 0x20)
+			__asm("SEP #$20", "LDAL $E0C026", "REP #$20");
+	if (c == 0)
+		return;
+	fgxd_w0 = c;
+	__asm("SEP #$20", "LDA fgxd_w0", "STAL $E0C026", "REP #$20");
+}
+
+/* Lines of the screen that a loop of 15,000 clocks takes, the least of three. */
+int fgx_line(void);
+
+static int loop_lines(void)
+{
+	int i, n, least = 262;
+
+	for (i = 0; i < 3; i++)
+	{
+		n = fgx_line();
+		__asm("LDX #3000", "@lp", "DEX", "BNE @lp");
+		n = fgx_line() - n;
+		if (n < 0)
+			n += 262;
+		if (n < least)
+			least = n;
+	}
+	return least;
+}
+
+void fgx_keys_close(void);
+
+/* False: there is no tick to ask, or an accelerator that goes slow for a while
+ * after a command (MAME's ZipGS, 30 ms), and with one every tick would stay so. */
+static int loop_before, loop_after;         /* 0: not tried yet */
+
+static bool kb_slows(void) { return loop_after > loop_before + loop_before / 2; }
+
+/* For the end, with TYR_TIMES: not to the console in the middle of a level. */
+void fgx_keys_say(void)
+{
+	if (loop_after != 0)
+		printf("tyrian: the keyboard's %s, a loop took %d lines and %d after a command\n",
+		    kb_slows() ? "controller makes this accelerator slow, so keys were the console's" : "own codes",
+		    loop_before, loop_after);
+}
+
+bool fgx_keys_open(void)
+{
+	const bool try = loop_after == 0;
+
+	if (!snd_on || (!try && kb_slows()))
+		return false;
+	if (try)
+		loop_before = loop_lines();
+	MW(M_KS) = kb_status() & 0x54;
+	kb_int(MW(M_KS) & 0x44);
+	kb_tell(3);
+	kb_tell(4);
+	kb_tell(1);
+	if (try)
+		loop_after = loop_lines() + 1;
+	kb_tell(0);
+	MW(M_KN) = MW(M_KW) = MW(M_KH) = MW(M_KL) = MW(M_KRST) = 0;
+	if (kb_slows())
+	{
+		MW(M_KRST) = 1;
+		fgx_keys_close();
+		return false;
+	}
+	MW(M_KON) = 1;
+	return true;
+}
+
+void fgx_keys_close(void)
+{
+	long t;
+
+	if (!snd_on || (MB(M_KON) == 0 && MB(M_KRST) == 0))
+		return;
+	MW(M_KON) = MW(M_KRST) = 0;
+	kb_tell(5);
+	kb_tell(1);
+	kb_tell(3);
+	for (t = ticks(); ticks() - t < 3; )    /* the last answer */
+		kb_tell(0);
+	kb_int(MW(M_KS));
+}
+
+bool fgx_keys_lost(void) { return MB(M_KRST) != 0; }
+
+int fgx_keys_next(void)                     /* less than 0: there is none */
+{
+	unsigned at = MW(M_KL);
+	int c;
+
+	if (at == MW(M_KH))
+		return -1;
+	c = MB(M_KR + at);
+	MW(M_KL) = (at + 1) & 31;
+	return c;
+}
+
 void deinit_audio(void)
 {
 	if (!snd_on)
 		return;
+	fgx_keys_close();
 	__syscall(137, 0, 0, 0);
 	doc_init();
 	snd_on = false;

@@ -26,6 +26,10 @@ bool trace_virtual(void);
 long fgx_lclock(void);             /* fgx_trace.c: screen lines, 262 a frame */
 bool fgx_tick_on(void);            /* fgx_loudness.c: the sound's tick counts, */
 unsigned long fgx_ms(void);        /* milliseconds too */
+bool fgx_keys_open(void);          /* and it asks the keyboard, in a level */
+void fgx_keys_close(void);
+bool fgx_keys_lost(void);
+int fgx_keys_next(void);
 
 /* ---- core ---- */
 
@@ -315,7 +319,8 @@ int SDL_SetRelativeMouseMode(SDL_bool enabled) { (void)enabled; return 0; }
 /* The console gives characters, not keys going down and up: each is a key
  * that goes down, and up again HOLD ms after the last one like it, for what
  * looks at keysactive.  An arrow is ESC [ A to D, all there at once; an ESC
- * with nothing after it is the key. */
+ * with nothing after it is the key.  That will do for a menu, but not to fly
+ * and fire: in a level it is the keyboard's own codes (fgx_loudness.c). */
 #define QUEUE 32                   /* a power of 2 */
 #define HOLD 120
 static struct input
@@ -324,6 +329,7 @@ static struct input
 	unsigned head, n;
 	struct sgttyb saved;
 	bool tty, text, drained, script;
+	bool console, level, lost;       /* is it the IIgs's own keyboard?  a level has it; not any more */
 	int held;                        /* the key that is down */
 	Uint32 until;
 } *in;
@@ -389,20 +395,96 @@ static void release(void)
 	in->held = 0;
 }
 
-/* Whether to ask for keys.  Asking is a select(), 2.3 ms of a tick's 28.7 on a
- * 10 MHz TransWarp with what it puts out of the cache.  They wait to be read, so in
- * a level it is done every other tick, and with a pad every eighth: what the
- * keyboard is for is then the menu and a pause.  Not where a whole picture is up,
- * as the menu's: it may ask once for each one that it draws. */
-extern int fgx_pad_slot;           /* fgx_joystick.c */
+#ifdef TYR_CARD
+extern bool keysactive[];          /* keyboard.c */
+extern int fgxd_w0;
+
+/* The key of a code of the keyboard: what the console would have for it, and those
+ * that it has not. */
+static int code_key(int c)
+{
+	static const char chars[] =
+		"asdfhgzxcv\0bqwer" "yt123465=97-80]o" "u[ip\rlj'k;\\,/nm." "\t `\177\0"
+		"\0\0\0\0\0\0\0\0\0\0\0" "\0.\0\0\0\0\0\0\0\0\0/\r\0-\0" "\0=" "01234567\0" "89";
+
+	switch (c)
+	{
+	case 0x35: return SDL_SCANCODE_ESCAPE;
+	case 0x36:
+	case 0x7D: return SDL_SCANCODE_LCTRL;
+	case 0x38:
+	case 0x7B: return SDL_SCANCODE_LSHIFT;
+	case 0x3A:
+	case 0x7C: return SDL_SCANCODE_LALT;
+	case 0x3B: return SDL_SCANCODE_LEFT;
+	case 0x3C: return SDL_SCANCODE_RIGHT;
+	case 0x3D: return SDL_SCANCODE_DOWN;
+	case 0x3E: return SDL_SCANCODE_UP;
+	}
+	return c < (int)sizeof(chars) ? scancode(chars[c]) : SDL_SCANCODE_UNKNOWN;
+}
+
+/* Whose the keys are now: a level's, not where a whole picture is up, as the
+ * menu's, nor where text is typed. */
+static bool level_keys(void)
+{
+	const bool want = fgxc_level && !fgxp_tracking && in->console && !in->text;
+
+	if (want && !in->level && !in->lost)
+	{
+		if (!fgx_keys_open())
+			return false;
+		/* what is down stays so until it comes up: $C025's bit 3 is a key
+		 * that repeats, 1 Control and 6 Option */
+		__asm("SEP #$20", "LDAL $E0C025", "STA fgxd_w0", "REP #$20");
+		if (!(fgxd_w0 & 0x08))
+			release();
+		in->held = 0;
+		if (fgxd_w0 & 0x02)
+			put(SDL_KEYDOWN, SDL_SCANCODE_LCTRL, 0);
+		if (fgxd_w0 & 0x40)
+			put(SDL_KEYDOWN, SDL_SCANCODE_LALT, 0);
+		in->level = true;
+	}
+	else if (in->level && (!want || fgx_keys_lost()))
+	{
+		in->lost = fgx_keys_lost();
+		fgx_keys_close();
+		while (key_char() >= 0)          /* from before */
+			;
+		memset(keysactive, 0, SDL_NUM_SCANCODES * sizeof(keysactive[0]));
+		in->level = false;
+	}
+	if (!want)
+		in->lost = false;
+	return in->level;
+}
+
+static void read_codes(void)
+{
+	int c, key;
+
+	while (in->n < QUEUE - 4 && (c = fgx_keys_next()) >= 0)
+	{
+		key = code_key(c & 0x7F);
+		if (key != 0)
+			put(c & 0x80 ? SDL_KEYUP : SDL_KEYDOWN, key,
+			    key >= SDL_SCANCODE_A && key < SDL_SCANCODE_A + 26 ? 'a' + (key - SDL_SCANCODE_A) : 0);
+	}
+}
+#endif
+
+/* Whether to ask for characters.  Asking is a select(), 2.3 ms of a tick's 28.7 on
+ * a 10 MHz TransWarp with what it puts out of the cache.  They wait to be read, so
+ * in a level without the keyboard's codes (no sound, or a terminal) it is done every
+ * other tick. */
 static bool keys_due(void)
 {
 #ifdef TYR_CARD
-	static unsigned n;
+	static bool due;
 
-	if (fgxc_level && !fgxp_tracking && ++n < (fgx_pad_slot != 0 ? 8 : 2))
+	if (fgxc_level && !fgxp_tracking && !(due = !due))
 		return false;
-	n = 0;
 #endif
 	return true;
 }
@@ -476,6 +558,10 @@ int SDL_PollEvent(SDL_Event *e)
 			while (in->n < QUEUE - 4 && (key = trace_pilot_key(&down)) != 0)
 				put(down ? SDL_KEYDOWN : SDL_KEYUP, key, 0);
 		}
+#ifdef TYR_CARD
+		else if (level_keys())
+			read_codes();
+#endif
 		else
 		{
 			if (in->held != 0 && (Sint32)(SDL_GetTicks() - in->until) >= 0)
@@ -515,6 +601,7 @@ void SDL_StopTextInput(void) { if (in != NULL) in->text = false; }
 /* The screen and the terminal as they were; also from fgx_video.c's end. */
 void fgx_tty_restore(void)
 {
+	fgx_keys_close();
 	if (in != NULL && in->tty)
 		ioctl(0, TIOCSETN, &in->saved);
 	if (in != NULL)
@@ -533,9 +620,12 @@ static void stopped(int sig)
 
 /* From here on keys come as they are typed.  Not for a measurement: its
  * profiler holds an interrupt vector and must not be stopped half way. */
+char *ttyname(int fd);
+
 void fgx_tty_open(void)
 {
 	struct sgttyb t;
+	const char *name;
 
 	in = calloc(1, sizeof(*in));
 	if (in != NULL)
@@ -547,6 +637,8 @@ void fgx_tty_open(void)
 	t.sg_flags |= CBREAK;
 	ioctl(0, TIOCSETN, &t);
 	in->tty = true;
+	name = getenv("TYR_TTY") != NULL ? NULL : ttyname(0);     /* TYR_TTY=1: the console's keys */
+	in->console = name != NULL && (strcmp(name, "/dev/console") == 0 || strncmp(name, "/dev/ttyv", 9) == 0);
 	signal(SIGTSTP, SIG_IGN);
 	signal(SIGINT, stopped);
 	signal(SIGTERM, stopped);

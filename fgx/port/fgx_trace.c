@@ -249,6 +249,7 @@ void trace_init(void)
 
 long fgx_lclock(void) { return lclock(); }
 int fgx_line(void) { return vline(); }
+void fgx_keys_say(void);           /* fgx_loudness.c */
 
 #ifdef TYR_CARD
 /* Phase 0 C: what each in-game tick sent the card, to /root/tyr_card.txt:
@@ -718,6 +719,7 @@ void trace_ended(void)
 #ifdef TYR_CARD
 		if (fgx_card_late)
 			printf("tyrian: %u pictures of play left out\n", fgx_card_skipped);
+		fgx_keys_say();
 #endif
 	}
 	fflush(stdout);

@@ -11,6 +11,7 @@ OUT=/root/play.txt
 cd /root/tyrian21
 TYR_TIMES=1 /root/tyrian -x $* > /root/show.txt 2>&1
 grep 'of play' /root/show.txt
+grep 'keyboard' /root/show.txt
 cat /etc/build > $OUT
 df / >> $OUT
 echo "=== play" >> $OUT
