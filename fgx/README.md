@@ -13,6 +13,9 @@ is OpenTyrian's own and still works.
   [#90](https://github.com/flux-gs/fgx/pull/90) or newer. Lava, water, ice and the
   levels that are the other way up need the one of
   [#97](https://github.com/flux-gs/fgx/pull/97).
+- For a bigger picture, gateware whose register `$0013` has bit 0 set: that shows the
+  game 960x600 on the 1280x720 screen, and not 640x400. The game asks for it by
+  itself, and without it is as large as it always was.
 - 7 MB of memory, and an accelerator. An estimate from a 10 MHz machine's
   profile is 93 to 99% of the game's full speed at 16 MHz, by level.
 - The files of Tyrian 2.1, which is freeware and is not here.

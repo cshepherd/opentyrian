@@ -94,6 +94,8 @@ void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 #define CR_PLACES  0x0150
 #define CR_CELLS   0x0164
 #define CR_FEATURES3 0x0012
+#define CR_FEATURES4 0x0013       /* bit 0: the middle three times as large */
+#define CR_PAGE_AT 0x017E         /* bit 3 is that */
 #define CR_READS   0x0131         /* where the movable page is, read and written */
 #define CR_WRITES  0x0132
 #define CR_ROWS_AT 0x0168
@@ -2263,6 +2265,17 @@ static void send_palette(void)
 	pal_dirty = false;
 }
 
+/* io_reg(), and the picture's size.  The game is the middle 320x200 of 640x360,
+ * which a card that can shows three times as large and not twice, till the
+ * console's mode puts that away.  It is called as io_reg() is, so that
+ * fgx_card_init() is as long as it was and nothing in FGX's link.order moves. */
+static void size_reg(unsigned reg, unsigned v)
+{
+	io_reg(reg, v);
+	if (io_get(CR_FEATURES4) & 1)
+		io_reg(CR_PAGE_AT, 8);
+}
+
 /* The card's 640x360 picture, taken from the console as
  * card_mode() does; given back as the console's text mode. */
 void fgx_card_init(void)
@@ -2295,7 +2308,7 @@ void fgx_card_init(void)
 	 * without a key) does not put the IIgs's own screen over the game. */
 	screen_ctl(1);
 	io_wr(0, 0x88);
-	io_reg(0x010A, 8);
+	size_reg(0x010A, 8);
 	st->fx_can = (io_get(CR_FEATURES3) & 0x51) == 0x51 && can_blit();   /* rows, table, movable page */
 	/* An empty page and empty maps.  The window: $0150-$0157. */
 	memset(card_buf, 0, 4096);
