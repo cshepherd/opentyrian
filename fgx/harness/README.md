@@ -21,7 +21,14 @@ They are for zsh and macOS, with MAME built from FGX's tree and the patches in
 - `mkdisk.sh TAG OUT.fs`: a disk to give away, on FGX's release image, with
   `/root/show`, which flies the levels of `levels/mk.py`, and `/root/skip`, which
   flies one of them at a game's pace with pictures left out (`-F`) and without.
-- `sdcard.py DISK.fs CARD.img`: a whole SD card to start from, made of one.
+- `sdcard.py DISK.fs CARD.img [GAMES.fs]`: a whole SD card to start from, made of one;
+  with a games disk that is the third partition, and the second is left empty.
+- `mkgame.sh PROGRAM SOUNDS OUT COMMIT`: the game as a directory for FGX's games
+  disk (its games(5)), with what is in `fgx/games`: the button's title, the script
+  that starts it, and where the source and the game's files are from.
+- `mklogin.sh OUT GAME...`: disks to give away that start at FGX's login panel,
+  with a button for each game: one for a SmartPort disk or `reimage -b`, and a
+  whole SD card.
 - `release.sh TAG`: what a disk is checked for before anyone gets it.
 - `net.py DIR`, `excess.py DIR`: a card run's ticks less what is uploaded ahead
   between them, with what was sent; the same against the no-draw build's ticks.

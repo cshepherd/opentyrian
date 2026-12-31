@@ -45,6 +45,9 @@ but shows nothing. The game can draw in software, slowly: take `-DTYR_NODRAW
 
     cd /root/tyrian21; /root/tyrian         # or /root/tyrian -S 4
 
+On a disk of `fgx/harness/mklogin.sh` the game is a button on FGX's login panel, and
+`play tyrian` at a console login.
+
 A game controller on the A2FPGA card's USB port, a PlayStation 5's, an Xbox's or most
 others, needs nothing but to be plugged in; FGX's `docs/game-controllers.md` in `a2fpga/`
 says what the card needs for that. `-S` is the slot of a SNES MAX with a pad. On either

@@ -1,0 +1,30 @@
+Tyrian, on FGX and the A2FPGA card
+
+The program, tyrian, is OpenTyrian, a port of Tyrian to C by the OpenTyrian
+developers, https://github.com/opentyrian/opentyrian, with what it needs to run
+on FGX.  It is free software under the GNU General Public License, version 2 or
+(at your option) any later version: the file COPYING here.  It comes with NO
+WARRANTY.  Its source, all of it, as this program was built from it:
+
+    https://github.com/cshepherd/opentyrian
+    commit @COMMIT@
+    fgx/README.md there says how to build it
+
+The game's own files are those of Tyrian 2.1, by Eclipse Software and Epic
+MegaGames, 1995.  OpenTyrian's developers say that Tyrian 2.1 is
+freeware, and give its files out with their own releases:
+
+    https://github.com/opentyrian/opentyrian, README.md, "Game Data"
+    https://camanis.net/tyrian/tyrian21.zip, where these are from
+
+license.doc is the licence that came with the game when it was sold.  manual.doc
+is its manual.  doc.mus, doc.snd and card.dat are made from the game's files: its
+music and sounds for the Ensoniq, and its pictures as the A2FPGA card keeps them.
+
+To play: the arrow keys, Space to fire, Return for the rear gun's pattern, Control
+and Option for the sidekicks, P for a pause, Escape for the menu.  A controller on
+the card's USB port works when it is plugged in.  For a SNES MAX, its slot is to
+be in /etc/games.conf: SNESMAX=4, say.
+
+Saved games are in .config/opentyrian in the home directory of whoever plays, and
+of the user `games', /home/games, for a game that was started at the login panel.

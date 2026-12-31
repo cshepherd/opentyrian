@@ -1,0 +1,10 @@
+# start: Tyrian from FGX's games disk, in its directory there.  play(6) runs this,
+# for a button of the login panel or for `play tyrian'; games(5).
+#
+# SNESMAX is the slot of a SNES MAX, from /etc/games.conf.  A USB controller and the
+# keyboard need nothing.  -x: no question about Christmas in December.
+if [ "$SNESMAX" ]
+then
+	exec ./tyrian --data=. -x -S $SNESMAX ${1+"$@"} >/dev/null
+fi
+exec ./tyrian --data=. -x ${1+"$@"} >/dev/null
