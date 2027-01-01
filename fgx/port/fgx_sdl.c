@@ -28,7 +28,7 @@ bool fgx_tick_on(void);            /* fgx_loudness.c: the sound's tick counts, *
 unsigned long fgx_ms(void);        /* milliseconds too */
 bool fgx_keys_open(void);          /* and it asks the keyboard, in a level */
 void fgx_keys_close(void);
-bool fgx_keys_lost(void);
+int fgx_keys_lost(void);
 int fgx_keys_next(void);
 
 /* ---- core ---- */
@@ -448,7 +448,7 @@ static bool level_keys(void)
 	}
 	else if (in->level && (!want || fgx_keys_lost()))
 	{
-		in->lost = fgx_keys_lost();
+		in->lost = fgx_keys_lost() == 0x7F;
 		fgx_keys_close();
 		while (key_char() >= 0)          /* from before */
 			;

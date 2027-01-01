@@ -108,7 +108,8 @@ long ticks(void);
 #define M_KH      0x0656        /* the ring's next to write, and to read */
 #define M_KL      0x0658
 #define M_KS      0x065A        /* $C027 as it was */
-#define M_KRST    0x065C        /* Reset was pressed */
+#define M_KRST    0x065C        /* to be given back: 7F, Reset was pressed; 1 */
+#define M_KDOG    0x065E        /* ticks since the game took a key from the ring, or looked */
 #define M_KR      0x0660        /* the ring, 32 */
 #define M_SONG    0x0700        /* doc.mus's part of a song; its BASE */
 
@@ -277,21 +278,24 @@ static void snd_install(void)
 	    "@s2", "INX", "INX", "CPX #12", "BCC @s1",
 
 	    /* the keyboard, a byte a tick: an answer's first, its others, and
-	     * then the next question */
-	    "@t_x", "LDA |$0650", "BEQ @q_x",
-	    "LDA $27", "AND #$20", "BEQ @q_w",
+	     * then the next question, or the keyboard goes back: after Reset, or
+	     * if the game has not looked for 8.5 seconds.  Not in the middle of an
+	     * answer, whose bytes hold commands up. */
+	    "@t_x", "LDA |$0650", "BNE *+5", "BRL @q_x",
+	    "INC |$065E", "BNE @q_0", "INC |$065F", "LDA |$065F", "LSR", "BEQ @q_0", "STA |$065C",
+	    "@q_0", "LDA $27", "AND #$20", "BEQ @q_w",
 	    "LDA $26", "LDX |$0652", "BNE @q_c",
-	    "CMP #$80", "BCC @q_w", "AND #$07", "BEQ @q_a", "INC", "STA |$0652", "BRA @q_x",
-	    "@q_c", "DEC |$0652", "CMP #$7F", "BEQ @q_r", "CMP #$FF", "BEQ @q_d",
-	    "LDX |$0656", "STA |$0660,X", "TXA", "INC", "AND #$1F", "STA |$0656",
-	    "@q_d", "LDA |$0652", "BNE @q_x",
-	    "@q_a", "LDA $27", "LSR", "BCS @q_x", "LDA #$C2", "STA $26", "STZ |$0654", "BRA @q_x",
+	    "CMP #$80", "BCC @q_w", "AND #$07", "BEQ @q_a", "INC", "STA |$0652", "BRL @q_x",
+	    "@q_c", "DEC |$0652", "CMP #$FF", "BEQ @q_d", "CMP #$7F", "BNE @q_k", "STA |$065C",
+	    "@q_k", "LDX |$0656", "STA |$0660,X", "TXA", "INC", "AND #$1F", "STA |$0656",
+	    "@q_d", "LDA |$0652", "BEQ @q_a", "BRL @q_x",
+	    "@q_a", "LDA |$065C", "BNE @q_r", "LDA $27", "LSR", "BCS @q_x", "LDA #$C2", "STA $26", "STZ |$0654", "BRA @q_x",
 	    "@q_w", "INC |$0654", "LDA |$0654", "CMP #30", "BCC @q_x", "STZ |$0652", "BRA @q_a",
-	    /* Reset: 5, 1 */
-	    "@q_r", "STZ |$0650", "STA |$065C", "LDA #5", "LDY #2",
+	    /* 5, 1, and wait until the 1 is taken */
+	    "@q_r", "STZ |$0650", "LDA #5", "LDY #3",
 	    "@q_r1", "PHA", "LDX #4000",
 	    "@q_r2", "LDA $27", "AND #$20", "BEQ @q_r3", "LDA $26", "@q_r3", "LDA $27", "LSR", "BCC @q_r4", "DEX", "BNE @q_r2",
-	    "@q_r4", "PLA", "STA $26", "LDA #1", "DEY", "BNE @q_r1",
+	    "@q_r4", "PLA", "DEY", "BEQ @q_x", "STA $26", "LDA #1", "BRA @q_r1",
 	    "@q_x", "REP #$20", "MX %00", "PLD", "PLB", "RTL",
 
 	    /* snd_m's bank in the code, and where the tick is for the kernel */
@@ -827,7 +831,8 @@ bool init_audio(void)
  *
  * Control-Reset is the controller's own as well, and so does nothing.  The tick
  * sees Reset's code, 7F, and gives the keyboard back, even when the game hangs: the
- * second time it works. */
+ * second time it works.  If the game has not looked for keys in 8.5 seconds the tick
+ * gives it back too. */
 static int kb_status(void)
 {
 	fgxd_w0 = 0;
@@ -909,7 +914,8 @@ bool fgx_keys_open(void)
 	if (try)
 		loop_after = loop_lines() + 1;
 	kb_tell(0);
-	MW(M_KN) = MW(M_KW) = MW(M_KH) = MW(M_KL) = MW(M_KRST) = 0;
+	MW(M_KN) = MW(M_KH) = MW(M_KL) = MW(M_KRST) = MW(M_KDOG) = 0;
+	MW(M_KW) = 29;                          /* the next tick asks */
 	if (kb_slows())
 	{
 		MW(M_KRST) = 1;
@@ -926,6 +932,11 @@ void fgx_keys_close(void)
 
 	if (!snd_on || (MB(M_KON) == 0 && MB(M_KRST) == 0))
 		return;
+	if (MB(M_KON) != 0)                     /* the tick, when an answer is over */
+	{
+		MB(M_KRST) = 1;
+		for (t = ticks(); MB(M_KON) != 0 && ticks() - t < 40; ) ;
+	}
 	MW(M_KON) = MW(M_KRST) = 0;
 	kb_tell(5);
 	kb_tell(1);
@@ -935,13 +946,14 @@ void fgx_keys_close(void)
 	kb_int(MW(M_KS));
 }
 
-bool fgx_keys_lost(void) { return MB(M_KRST) != 0; }
+int fgx_keys_lost(void) { return MB(M_KRST); }      /* 0x7F: by Reset */
 
 int fgx_keys_next(void)                     /* less than 0: there is none */
 {
 	unsigned at = MW(M_KL);
 	int c;
 
+	MW(M_KDOG) = 0;
 	if (at == MW(M_KH))
 		return -1;
 	c = MB(M_KR + at);
