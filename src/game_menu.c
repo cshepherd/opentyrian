@@ -840,7 +840,11 @@ void JE_itemScreen(void)
 						yLoc = 0;
 					}
 
+#ifdef __FGX__
+					yLoc += fgx_cube_step(yChg, yLoc % 12);
+#else
 					yLoc += yChg;
+#endif
 					temp = yLoc / 12;
 					temp2 = yLoc % 12;
 					tempW = 38 + 12 - temp2;

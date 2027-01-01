@@ -595,6 +595,28 @@ int SDL_PollEvent(SDL_Event *e)
 	return 1;
 }
 
+/* How far a data cube's text goes (game_menu.c), called for each picture: by is the
+ * game's own step, 0 for none, and into how far the line at the top has gone.  A line
+ * goes by in 12 steps, one a picture, and all of them together stop on a line.  A
+ * picture of it takes this machine seven times as long as a step and more, so it is as
+ * many steps as there was time for, and the rest of the line if little is left. */
+int fgx_cube_step(int by, int into)
+{
+	static Uint32 last;
+	const Uint32 now = SDL_GetTicks(), ms = now - last;
+	const int left = by < 0 && into != 0 ? into : 12 - into;
+	int n = ms > 999 ? 12 : (int)ms / 29;
+
+	last = now;
+	if (n < 1)
+		n = 1;
+	if (by == 2 || by == -2)
+		n *= 2;
+	if (n > left || left - n < 3)
+		n = left;
+	return by < 0 ? -n : by == 0 ? 0 : n;
+}
+
 void SDL_StartTextInput(void) { if (in != NULL) in->text = true; }
 void SDL_StopTextInput(void) { if (in != NULL) in->text = false; }
 

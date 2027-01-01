@@ -46,6 +46,7 @@ void *fgx_far_alloc(unsigned long size);
  * copied two of anything over 32 KB. */
 #include <string.h>
 void *fgx_memcpy(void *to, const void *from, unsigned int n);   /* fgx_far.c */
+int fgx_cube_step(int by, int into);                            /* fgx_sdl.c */
 #define memcpy fgx_memcpy
 
 #endif
