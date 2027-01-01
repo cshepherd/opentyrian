@@ -1903,6 +1903,8 @@ static int fgx_explosion_update(void)
 }
 
 #ifdef TYR_CARD
+extern unsigned fgxc_max;  /* fgx_card.c's, and not in its header: one global more in game_menu.c crashes fcc */
+
 /* The kept explosions from the k'th on, as card sprites, for as long as each
  * has its pattern on the card and the table has room (blit_sprite2's fast
  * path, fgx_card.c, without the call): the first it did not draw. */
@@ -1928,6 +1930,8 @@ static int fgx_explosion_blit(int k, int n)
 	    "STA _fcc_fpr4",
 	    "LDA fgxc_n",
 	    "STA _fcc_fpr4+2",
+	    "LDA fgxc_max",
+	    "STA _fcc_fpr6",
 	    "LDA fgxd_p0",
 	    "CLC",
 	    "ADC fgxd_w1",
@@ -1953,7 +1957,7 @@ static int fgx_explosion_blit(int k, int n)
 	    "CPY _fcc_fpr5+2",
 	    "BCS @xb_out",
 	    "LDA _fcc_fpr4+2",
-	    "CMP #256",
+	    "CMP _fcc_fpr6",
 	    "BCS @xb_out",
 	    "LDX |$0000,Y",
 	    "LDA |$0006,X",
@@ -3363,7 +3367,7 @@ draw_player_shot_loop_end:
 		{
 			if (fgxc_data == explosionSpriteSheet.data)
 				k = fgx_explosion_blit(k, fgx_n);
-			if (k < fgx_n && fgxc_n >= 256)
+			if (k < fgx_n && fgxc_n >= fgxc_max)
 			{
 				fgx_card_full(fgx_n - k);
 				break;

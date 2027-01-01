@@ -74,6 +74,11 @@ void fgx_sw_blit_sprite2x2(SDL_Surface *, int, int, Sprite2_array, unsigned);
 #define FIELD_X 136              /* SCREEN_X, less the surface's 24 */
 #define FIELD_Y SCREEN_Y         /* both are in the assembly as numbers */
 #define MAXDESC 256
+/* What a tick draws last has its entries kept free, or a crowded one has none
+ * left for it: the headlight's shadows, 42 at most, and the score and what else
+ * comes after the particles, as many as the last tick's were.  The explosions
+ * and particles do without instead. */
+#define LIGHT_ROOM 42
 #define STAR_TILES 0x6F0         /* by brightness */
 #define DOT_TILES  0x700         /* particles, by hue and brightness */
 #define TILES STAR_TILES         /* the rest, given out as they are needed */
@@ -296,6 +301,7 @@ const Uint8 *fgxc_data;            /* the sheet drawn from last */
 Uint16 *fgxc_tiles;                /* its tile numbers, by index * 2 + 2x2 */
 unsigned fgxc_slots;
 unsigned fgxc_n;                   /* entries this tick */
+unsigned fgxc_max = MAXDESC;       /* and as many as there may be by now */
 char *fgxc_p;                      /* the last entry written (they go down) */
 int fc_x, fc_y, fc_t, fc_m;
 /* More pointers for assembly.  All of a routine's are loaded in one __asm:
@@ -693,7 +699,7 @@ static void to_tiles(unsigned w, unsigned h)
 /* tile: as KEEP has it */
 static void add(int x, int y, unsigned tile, unsigned w, unsigned h, unsigned mode)
 {
-	if (ndesc >= MAXDESC)
+	if (ndesc >= fgxc_max)
 	{
 		st->full++;
 		return;
@@ -1104,7 +1110,7 @@ static void shape(int x, int y, unsigned table, unsigned index, unsigned op, uns
 	    "LDA " SA(16), "ASL", "ASL", "CLC", "ADC " SA(12), "CLC", "ADC " SA(18), "AND #63", "ASL", "ASL", "ASL", "TAY",
 	    "LDA [_fcc_fpr0],Y", "CMP fc_x", "BNE @sk_no",
 	    "INY", "INY", "LDA [_fcc_fpr0],Y", "CMP fc_y", "BNE @sk_no",
-	    "LDA fgxc_n", "CMP #256", "BCS @sk_no",
+	    "LDA fgxc_n", "CMP fgxc_max", "BCS @sk_no",
 	    "INC fgxc_n", "INC fgxd_w0",
 	    "INY", "INY", "LDA [_fcc_fpr0],Y", "ORA fgxc_show", "STA fc_t",
 	    "INY", "INY", "LDA " SA(20), "AND #$00FF", "XBA", "ORA [_fcc_fpr0],Y", "STA fc_m",
@@ -1158,7 +1164,7 @@ bool fgx_card_replay(SDL_Surface *surface, int x, int y, const char *s, unsigned
 		if (t->n != 0 && t->x == x && t->y == y && t->how == how && strcmp(t->s, s) == 0)
 		{
 			n = t->n;
-			if (ndesc + n > MAXDESC)
+			if (ndesc + n > fgxc_max)
 				return false;
 			ndesc += n;
 			tblp -= n * 8;
@@ -1916,6 +1922,21 @@ static void dark(int lx, int rx)
 			add(24 + x, y, st->dark, 4, 4, FGX_SHADOW);
 }
 
+static bool headlit(void)
+{
+	return starShowVGASpecialCode == 2 && processorType >= 2;
+}
+
+static unsigned text_room;         /* what was wanted after the particles */
+static unsigned after_n, after_full;  /* entries and st->full then */
+static bool after;                 /* that is this tick's */
+
+/* From here on a tick's draws leave `later' entries free, and the headlight's. */
+static void leave_room(unsigned later)
+{
+	fgxc_max = MAXDESC - later - (headlit() ? LIGHT_ROOM : 0);
+}
+
 /* showHeadlight(): a quarter as bright but for the light ahead of the ship,
  * with an edge of 5 pixels: here a half twice, the second 3 pixels wider. */
 static void headlight(int px, int py)
@@ -1927,6 +1948,7 @@ static void headlight(int px, int py)
 	if (st->dark_edge == 0 && (st->dark_edge = dark_tiles(true)) == 0)
 		return;
 	fgxc_show = SHOW;
+	fgxc_max = MAXDESC;
 	dark(px - 17 - (py + 12) + 1, px - 17 + py + 12);
 	dark(px - 17 - (py + 12) + 1 - 3, px - 17 + py + 12 + 3);
 	fgxc_show = show;
@@ -2143,10 +2165,8 @@ bool fgx_card_stars(int move)
 }
 
 /* The n particles of fgx_sp_draw (varz.c), z already counted down. */
-void fgx_card_particles(int n)
+static void particles(int n)
 {
-	if (!on || n == 0)
-		return;
 	fgxd_w1 = n * 2;
 	fgxd_p0 = (char *)&superpixels[0];
 	__asm("LDA fgxd_p0", "STA _fcc_fpr0", "LDA fgxd_p0+2", "STA _fcc_fpr0+2",
@@ -2154,7 +2174,7 @@ void fgx_card_particles(int n)
 	    "LDX #0",
 	    "@cp_l",
 	    "CPX fgxd_w1", "BCC *+5", "BRL @cp_out",
-	    "LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @cp_out",
+	    "LDA fgxc_n", "CMP fgxc_max", "BCC *+5", "BRL @cp_out",
 	    "LDA fgx_sp_draw,X", "INX", "INX",
 	    "ASL", "ASL", "STA fc_t", "ASL", "CLC", "ADC fc_t", "TAY",   /* * 12 */
 	    "LDA [_fcc_fpr0],Y", "CMP #320", "BCS @cp_l",
@@ -2170,6 +2190,18 @@ void fgx_card_particles(int n)
 	    "BRL @cp_l",
 	    "@cp_out",
 	    "TSC", "INC", "STA fgxc_p", "LDA _fcc_fpr1", "TCS ; fccstk back");
+}
+
+void fgx_card_particles(int n)
+{
+	if (!on)
+		return;
+	if (n != 0)
+		particles(n);
+	leave_room(0);                       /* the rest is what it was kept for */
+	after_n = ndesc;
+	after_full = st->full;
+	after = true;
 }
 
 /* A cross of 3x3 in the corner of tile t. */
@@ -2401,6 +2433,8 @@ static void tick_over(void)
 {
 	tblp = (char *)tbl + MAXDESC * 8;
 	ndesc = 0;
+	leave_room(text_room);
+	after = false;
 	st->expect = st->seen;
 	st->seen = 0;
 	st->places[12] = 1;
@@ -2422,6 +2456,12 @@ void fgx_card_tick(void)
 	static unsigned since;
 	static int test = -1;
 
+	if (after)
+	{
+		text_room = ndesc - after_n + (st->full - after_full);
+		if (text_room > 64)
+			text_room = 64;
+	}
 	if (fgx_card_skip != 0 && on)
 	{
 		if (test < 0)
@@ -2452,7 +2492,7 @@ void fgx_card_frame(void)
 		page_clear();
 	if (pal_dirty)
 		send_palette();
-	if (starShowVGASpecialCode == 2 && processorType >= 2)
+	if (headlit())
 		headlight(player[0].x, player[0].y);
 	if (st->fx_can)
 	{
@@ -2519,6 +2559,7 @@ void fgx_card_again(void)
 	if (!on)
 		return;
 	ndesc = kept.n;
+	leave_room(0);
 	tblp = kept.p;
 	fgxc_show = kept.show;
 	st->seen = kept.seen;
@@ -2551,7 +2592,7 @@ void fgx_card_again(void)
 	"ASL", "TAY", \
 	"LDA fgxc_tiles", "STA _fcc_fpr0", "LDA fgxc_tiles+2", "STA _fcc_fpr0+2", \
 	"LDA [_fcc_fpr0],Y", "BNE *+5", "BRL @" #fn "_slow", "STA fc_m", "ORA fgxc_show", "TAY", \
-	"LDA fgxc_n", "CMP #256", "BCC *+5", "BRL @" #fn "_slow", "INC fgxc_n", \
+	"LDA fgxc_n", "CMP fgxc_max", "BCC *+5", "BRL @" #fn "_slow", "INC fgxc_n", \
 	"LDA " FGXC_AT(12, fn), "CLC", "ADC #80", "TAX", \
 	"LDA " FGXC_AT(10, fn), "CLC", "ADC #136", "STA _fcc_fpr0", \
 	__VA_ARGS__, "BIT fc_m", "BPL *+5", "ORA #$0010", "STA _fcc_fpr0+2", \
